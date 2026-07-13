@@ -1,0 +1,311 @@
+@import url('https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
+
+/* ════════════════════════════════════════════════════════════════════════
+   LongevAi — Visual Identity  ·  "Liquid Glass"
+   ════════════════════════════════════════════════════════════════════════
+   SaaS de salud y longevidad asistida por IA. Superficies translúcidas con
+   desenfoque (estilo Apple), degradado insignia turquesa→azul→violeta→magenta,
+   y aura de marca detrás del vidrio.
+
+   Full guide + migration map: DESIGN.md (repo root) — READ IT before styling.
+
+   Tailwind v4 note: there is NO tailwind.config.js — the theme is declared
+   here in @theme. New utilities available: bg/text-{turquesa,turquesa-txt,
+   violeta,violeta-txt,magenta,azul,azul-txt,platino,carbon,ink}, font-display,
+   rounded-pill/tile, shadow-glass[-sm|-lg|-btn], and the .glass-* / .btn-*
+   component classes below.
+
+   GOLDEN RULES
+   ────────────
+   • Botones translúcidos (glass), NUNCA con degradado de relleno. El degradado
+     insignia es solo para logo / hero / iconos de marca / texto de título.
+   • Turquesa (#2FD4C6) como RELLENO; su tono profundo (#0E8C7E = turquesa-txt)
+     como TEXTO sobre claro (contraste AA).
+   • Texto principal sobre claro = índigo (#241452 = brand-dark / `ink`).
+   • Sombras suaves con tinte índigo rgba(36,20,82,…) — nunca negras/duras.
+   • El vidrio necesita color detrás: usa la malla ambiental (body::before) o
+     un aura .lv-aura en paneles hero. Nunca glass sobre blanco plano.
+   • Copy en español, sentence case. Sin emojis (lucide only).
+   ════════════════════════════════════════════════════════════════════════ */
+
+@theme {
+  /* ── Brand palette (7 colores) ──────────────────────────────────────── */
+  --color-turquesa: #2FD4C6;
+  --color-turquesa-txt: #0E8C7E;   /* turquesa legible como texto sobre claro */
+  --color-violeta: #8B3FD9;
+  --color-violeta-txt: #7A2FC9;
+  --color-magenta: #6E2CA5;
+  --color-azul: #5B8DE5;
+  --color-azul-txt: #3F72CC;
+  --color-platino: #E8E6F0;
+  --color-carbon: #150A26;
+  --color-ink: #241452;            /* índigo profundo (texto principal) */
+
+  /* ── Brand aliases — remapped so the WHOLE app adopts the identity ──────
+     Every existing `brand-*` class in the app now renders in LongevAi hues. */
+  --color-brand-primary: #8B3FD9;        /* violeta            */
+  --color-brand-primary-light: #A96FEA;
+  --color-brand-primary-dark: #6E2CA5;   /* magenta            */
+  --color-brand-accent: #0E8C7E;         /* deep turquesa (AA-safe text & fill) */
+  --color-brand-accent-light: #2FD4C6;   /* bright turquesa (glows, active dots) */
+  --color-brand-accent-dark: #0C6F64;
+  --color-brand-dark: #241452;           /* índigo (text / dark surfaces) */
+  --color-brand-dark-deeper: #150A26;    /* carbón             */
+  --color-brand-muted: #6B5B95;          /* labels / secondary */
+  --color-brand-light: #F6F5FB;          /* light surface base */
+
+  /* ── Typography ─────────────────────────────────────────────────────── */
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-display: 'Sora', 'Inter', system-ui, sans-serif;
+
+  /* ── Radius — pill + tile + softened scale ──────────────────────────── */
+  --radius-pill: 999px;
+  --radius-tile: 18px;
+  --radius-xs: 0.5rem;
+  --radius-sm: 0.625rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.125rem;    /* buttons, inputs      */
+  --radius-2xl: 1.25rem;    /* inner panels (20px)  */
+  --radius-3xl: 1.5rem;     /* cards (24px)         */
+  --radius-4xl: 2rem;       /* sidebar / hero       */
+
+  /* ── Glass shadows — indigo-tinted, diffuse ─────────────────────────── */
+  --shadow-glass-sm: inset 0 1px 1px rgba(255,255,255,0.6), 0 4px 12px rgba(36,20,82,0.06);
+  --shadow-glass: inset 0 1px 1px rgba(255,255,255,0.65), 0 8px 22px rgba(36,20,82,0.09);
+  --shadow-glass-lg: inset 0 1px 1px rgba(255,255,255,0.7), 0 24px 60px rgba(36,20,82,0.16);
+  --shadow-glass-btn: inset 0 1px 1px rgba(255,255,255,0.65), 0 6px 16px rgba(36,20,82,0.16);
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   BASE — fonts, ambient aura mesh, focus, scrollbars
+   ════════════════════════════════════════════════════════════════════════ */
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #F4F2FB;   /* fallback while the mesh paints */
+    color: #241452;
+    overflow: auto;
+  }
+
+  /* Sora on structural headings and button text (per identity guide).
+     Metric numbers/large values add `font-display` explicitly. */
+  h1, h2, h3, h4, h5, h6, button, .font-display {
+    font-family: var(--font-display);
+  }
+  button { font-weight: 500; }
+
+  /* AMBIENT AURA MESH — brand color behind every glass surface.
+     Fixed pseudo-element (no repaint on scroll). Pages keep transparent roots. */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 48% 42% at 10% 6%,   rgba(47, 212, 198, 0.22), transparent 62%),
+      radial-gradient(ellipse 46% 40% at 90% 12%,  rgba(91, 141, 229, 0.20), transparent 62%),
+      radial-gradient(ellipse 52% 46% at 82% 94%,  rgba(139, 63, 217, 0.22), transparent 64%),
+      radial-gradient(ellipse 44% 40% at 12% 90%,  rgba(110, 44, 165, 0.16), transparent 62%),
+      linear-gradient(180deg, #FBFAFE 0%, #F4F2FB 55%, #F6F5FB 100%);
+  }
+
+  /* Brand focus ring (violeta) */
+  :focus-visible {
+    outline: 2px solid rgba(139, 63, 217, 0.55);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  /* Indigo-tinted thin scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(36, 20, 82, 0.20) transparent;
+  }
+  *::-webkit-scrollbar { width: 6px; height: 6px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: rgba(36, 20, 82, 0.20); border-radius: 999px; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   GLASS SURFACE + BUTTON UTILITIES
+   ════════════════════════════════════════════════════════════════════════
+   .glass-card   primary surface — cards, tables, chart panels (radius 24)
+   .glass-panel  nested/secondary surface inside a card (no blur; radius 20)
+   .glass-modal  modals, dropdowns, popovers (most opaque, deep shadow)
+   .glass-dark   dark chrome — sidebar, dark headers (índigo glass)
+   .glass-input  form fields (focus ring baked)
+   .btn-primary  PRIMARY cta — violeta-tint glass, pill (NO gradient fill)
+   .glass-btn    secondary/neutral button — clear glass, pill
+   .glass-chip   pills / filter chips
+   .glass-badge--ok / --pro   status pills
+   .glass        raw recipe · .glass-hover  clickable-card lift
+   .text-gradient / .bg-lv-gradient   signature gradient (logo/hero/titles)
+   .lv-aura*     brand aura blobs for hero panels
+   ════════════════════════════════════════════════════════════════════════ */
+@layer components {
+
+  .glass {
+    background: rgba(255, 255, 255, 0.55);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    backdrop-filter: blur(16px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    box-shadow: var(--shadow-glass);
+  }
+
+  .glass-card {
+    background: rgba(255, 255, 255, 0.55);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 24px;
+    box-shadow: var(--shadow-glass);
+  }
+
+  .glass-panel {
+    background: rgba(255, 255, 255, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 20px;
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.65);
+  }
+
+  .glass-modal {
+    background: rgba(255, 255, 255, 0.88);
+    -webkit-backdrop-filter: blur(30px) saturate(170%);
+    backdrop-filter: blur(30px) saturate(170%);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: 22px;
+    box-shadow: var(--shadow-glass-lg);
+  }
+
+  /* Dark chrome glass — violeta→índigo (stronger purple) */
+  .glass-dark {
+    background: linear-gradient(165deg, rgba(88, 36, 158, 0.78), rgba(48, 24, 104, 0.85));
+    -webkit-backdrop-filter: blur(24px) saturate(165%);
+    backdrop-filter: blur(24px) saturate(165%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: var(--shadow-glass-lg);
+  }
+
+  .glass-input {
+    background: rgba(255, 255, 255, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.65);
+    border-radius: var(--radius-xl);
+    box-shadow: inset 0 1px 2px rgba(36, 20, 82, 0.05);
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+  }
+  .glass-input:focus-within,
+  .glass-input:focus {
+    background: rgba(255, 255, 255, 0.72);
+    border-color: rgba(47, 212, 198, 0.6);
+    box-shadow: 0 0 0 3px rgba(47, 212, 198, 0.18), inset 0 1px 2px rgba(36, 20, 82, 0.04);
+  }
+
+  /* PRIMARY button — violeta-tint liquid glass (no gradient fill) */
+  .btn-primary {
+    font-family: var(--font-display);
+    font-weight: 600;
+    color: #4A1E86;
+    background: rgba(139, 63, 217, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: var(--radius-pill);
+    box-shadow: var(--shadow-glass-btn);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    backdrop-filter: blur(16px) saturate(160%);
+    transition: background 0.2s ease, transform 0.12s ease;
+  }
+  .btn-primary:hover { background: rgba(139, 63, 217, 0.28); }
+  .btn-primary:active { transform: scale(0.98); }
+
+  /* SECONDARY / neutral button — clear glass */
+  .glass-btn {
+    color: #241452;
+    background: rgba(255, 255, 255, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    border-radius: var(--radius-pill);
+    box-shadow: var(--shadow-glass-sm);
+    -webkit-backdrop-filter: blur(12px) saturate(150%);
+    backdrop-filter: blur(12px) saturate(150%);
+    transition: background 0.2s ease, transform 0.12s ease;
+  }
+  .glass-btn:hover { background: rgba(255, 255, 255, 0.68); }
+  .glass-btn:active { transform: scale(0.98); }
+
+  .glass-chip {
+    background: rgba(255, 255, 255, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.6);
+    border-radius: 999px;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+
+  /* Status pills */
+  .glass-badge--ok  { color: #0C3E39; background: rgba(47, 212, 198, 0.28); border: 1px solid rgba(255,255,255,0.6); border-radius: 999px; }
+  .glass-badge--pro { color: #5A1E8A; background: rgba(139, 63, 217, 0.2);  border: 1px solid rgba(255,255,255,0.6); border-radius: 999px; }
+
+  /* Clickable-card lift */
+  .glass-hover {
+    transition: transform 0.25s cubic-bezier(0.32, 0.72, 0, 1),
+                box-shadow 0.25s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .glass-hover:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-glass-lg);
+  }
+
+  /* Hairline separators */
+  .hairline   { border-color: rgba(36, 20, 82, 0.1) !important; }
+  .hairline-w { border-color: rgba(255, 255, 255, 0.14) !important; }
+
+  /* Signature gradient */
+  .bg-lv-gradient { background-image: linear-gradient(90deg, #2FD4C6 0%, #5B8DE5 38%, #8B3FD9 72%, #6E2CA5 100%); }
+  .text-gradient {
+    background-image: linear-gradient(90deg, #2FD4C6 0%, #5B8DE5 38%, #8B3FD9 72%, #6E2CA5 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+  }
+
+  /* Brand aura blobs for hero panels (wrap parent: position relative; overflow hidden) */
+  .lv-aura { position: absolute; border-radius: 50%; pointer-events: none; filter: blur(85px); }
+  .lv-aura--turquesa { background: #2FD4C6; opacity: 0.30; }
+  .lv-aura--violeta  { background: #8B3FD9; opacity: 0.24; }
+  .lv-aura--azul     { background: #5B8DE5; opacity: 0.18; }
+  .lv-aura--magenta  { background: #6E2CA5; opacity: 0.20; }
+}
+
+/* No-backdrop-filter fallback (older browsers) */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .glass, .glass-card, .glass-modal { background: #F6F5FB; }
+  .glass-panel { background: #FBFAFE; }
+  .glass-dark { background: #3A1E78; }
+  .btn-primary { background: #EEE6FA; }
+  .glass-btn, .glass-input { background: #FFFFFF; }
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   MOTION
+   ════════════════════════════════════════════════════════════════════════ */
+.gradient-text {
+  background: linear-gradient(90deg, #2FD4C6 0%, #5B8DE5 38%, #8B3FD9 72%, #6E2CA5 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+
+@keyframes pulse-dot { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+.pulse-dot { animation: pulse-dot 2s infinite; }
+
+@keyframes bounce-typing { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-6px); } }
+.typing-1 { animation: bounce-typing 1.2s infinite; }
+.typing-2 { animation: bounce-typing 1.2s infinite 0.2s; }
+.typing-3 { animation: bounce-typing 1.2s infinite 0.4s; }
+
+@keyframes fadeInUp { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.animate-in { animation: fadeInUp 0.35s cubic-bezier(0.32, 0.72, 0, 1); }
+
+@keyframes modalIn { from { opacity: 0; transform: scale(0.96) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
