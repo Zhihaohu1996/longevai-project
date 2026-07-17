@@ -4,6 +4,8 @@ import { Eye, EyeOff, Home } from 'lucide-react'
 import { RoleIcon } from '../components/RoleIcons'
 import { LogoMark } from '../components/Logo'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useAuth } from '../auth/AuthContext'
+import { routeForRole, DEV_ACCOUNTS, DEV_PASSWORD } from '../lib/roleRoutes'
 import LanguageSelector from '../components/LanguageSelector'
 
 export default function Login() {
@@ -11,18 +13,64 @@ export default function Login() {
     const [password, setPassword] = useState('')
     const [showPassword, setShowPassword] = useState(false)
     const [error, setError] = useState('')
+    const [submitting, setSubmitting] = useState(false)
     const navigate = useNavigate()
     const { t } = useLanguage()
+    const { login } = useAuth()
 
-    const handleSubmit = (e) => {
+    const mapError = (e) => {
+        if (e?.code === 'NETWORK') return t({ es: 'Sin conexión con el servidor', en: 'No connection to the server' })
+        if (e?.status === 401) return t({ es: 'Correo o contraseña incorrectos', en: 'Incorrect email or password' })
+        if (e?.status === 429) return t({ es: 'Demasiados intentos, espere un momento', en: 'Too many attempts, please wait a moment' })
+        return t({ es: 'No se pudo iniciar sesión', en: 'Could not sign in' })
+    }
+
+    const handleSubmit = async (e) => {
         e.preventDefault()
         if (!email || !password) {
             setError(t({ es: 'Por favor complete todos los campos', en: 'Please fill in all fields' }))
             return
         }
-        localStorage.setItem('longevai-auth', 'true')
-        navigate('/hub')
+        setSubmitting(true)
+        setError('')
+        try {
+            const data = await login(email, password)
+            navigate(routeForRole(data.user.role))
+        } catch (err) {
+            setError(mapError(err))
+        } finally {
+            setSubmitting(false)
+        }
     }
+
+    // DEV ONLY: quick-access buttons perform a REAL login against the seeded
+    // accounts, then route by the role the server returns.
+    const runDevLogin = async (loginEmail, destOverride) => {
+        setError('')
+        setSubmitting(true)
+        try {
+            const data = await login(loginEmail, DEV_PASSWORD)
+            navigate(destOverride ?? routeForRole(data.user.role))
+        } catch (err) {
+            setError(mapError(err))
+        } finally {
+            setSubmitting(false)
+        }
+    }
+
+    const devButtons = [
+        { id: 'gerontologist', label: t({ es: 'Gerontólogo', en: 'Gerontologist' }) },
+        { id: 'geriatrician', label: t({ es: 'Geriatra', en: 'Geriatrician' }) },
+        { id: 'family-doctor', label: t({ es: 'Médico Familiar', en: 'Family Doctor' }) },
+        { id: 'psychologist', label: t({ es: 'Psicólogo', en: 'Psychologist' }) },
+        { id: 'physiotherapist', label: t({ es: 'Fisioterapeuta', en: 'Physiotherapist' }) },
+        { id: 'nutritionist', label: t({ es: 'Nutriólogo', en: 'Nutritionist' }) },
+        { id: 'chef', label: 'Chef' },
+        { id: 'nursing', label: t({ es: 'Enfermería', en: 'Nursing' }) },
+        { id: 'ceo', label: t({ es: 'CEO Ejecutivo', en: 'CEO Executive' }) },
+        { id: 'finance', label: t({ es: 'Finanzas', en: 'Finance' }) },
+        { id: 'family', label: t({ es: 'Portal Familiar', en: 'Family Portal' }) },
+    ].filter((d) => DEV_ACCOUNTS[d.id])
 
     return (
         <div className="min-h-screen bg-transparent relative overflow-y-auto">
@@ -47,7 +95,7 @@ export default function Login() {
                     <p className="text-brand-muted text-sm mt-1">{t({ es: 'Amatista Life · Plataforma de Inteligencia en Cuidado', en: 'Amatista Life · Care Intelligence Platform' })}</p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-start">
+                <div className={`grid grid-cols-1 ${import.meta.env.DEV ? 'md:grid-cols-2' : ''} gap-5 items-start ${import.meta.env.DEV ? '' : 'max-w-md mx-auto'}`}>
                     <div className="glass-card p-7">
                         <h2 className="text-xl font-semibold text-brand-dark mb-1">{t({ es: 'Bienvenido de nuevo', en: 'Welcome back' })}</h2>
                         <p className="text-brand-muted text-sm mb-5">{t({ es: 'Inicie sesión para acceder a sus paneles', en: 'Sign in to access your dashboards' })}</p>
@@ -102,54 +150,41 @@ export default function Login() {
 
                             <button
                                 type="submit"
-                                className="btn-primary w-full py-3 text-[15px]"
+                                disabled={submitting}
+                                className="btn-primary w-full py-3 text-[15px] disabled:opacity-60 disabled:cursor-not-allowed"
                             >
-                                {t({ es: 'Iniciar Sesión', en: 'Sign In' })}
+                                {submitting
+                                    ? t({ es: 'Iniciando…', en: 'Signing in…' })
+                                    : t({ es: 'Iniciar Sesión', en: 'Sign In' })}
                             </button>
                         </form>
                     </div>
 
-                    <div className="glass-card p-6">
-                        <p className="text-brand-muted text-xs font-semibold uppercase tracking-wider mb-3">{t({ es: 'Acceso Rápido · Modo Dev', en: 'Quick Access · Dev Mode' })}</p>
-                        <div className="grid grid-cols-2 gap-2">
-                            {[
-                                { id: 'gerontologist', label: t({ es: 'Gerontólogo', en: 'Gerontologist' }) },
-                                { id: 'geriatrician', label: t({ es: 'Geriatra', en: 'Geriatrician' }) },
-                                { id: 'family-doctor', label: t({ es: 'Médico Familiar', en: 'Family Doctor' }) },
-                                { id: 'psychologist', label: t({ es: 'Psicólogo', en: 'Psychologist' }) },
-                                { id: 'physiotherapist', label: t({ es: 'Fisioterapeuta', en: 'Physiotherapist' }) },
-                                { id: 'nutritionist', label: t({ es: 'Nutriólogo', en: 'Nutritionist' }) },
-                                { id: 'chef', label: 'Chef' },
-                                { id: 'nursing', label: t({ es: 'Enfermería', en: 'Nursing' }) },
-                                { id: 'ceo', label: t({ es: 'CEO Ejecutivo', en: 'CEO Executive' }) },
-                                { id: 'finance', label: t({ es: 'Finanzas', en: 'Finance' }) },
-                                { id: 'family', label: t({ es: 'Portal Familiar', en: 'Family Portal' }) },
-                                { id: 'patient-360', label: t({ es: 'Paciente 360°', en: 'Patient 360°' }) },
-                                { id: 'patient-portal', label: t({ es: 'Portal del Paciente', en: 'Patient Portal' }) },
-                            ].map((d) => (
+                    {import.meta.env.DEV && (
+                        <div className="glass-card p-6">
+                            <p className="text-brand-muted text-xs font-semibold uppercase tracking-wider mb-3">{t({ es: 'Acceso Rápido · Modo Dev', en: 'Quick Access · Dev Mode' })}</p>
+                            <div className="grid grid-cols-2 gap-2">
+                                {devButtons.map((d) => (
+                                    <button
+                                        key={d.id}
+                                        disabled={submitting}
+                                        onClick={() => runDevLogin(DEV_ACCOUNTS[d.id])}
+                                        className="glass-btn flex items-center gap-2 px-3 py-2 text-left text-sm text-brand-dark disabled:opacity-60"
+                                    >
+                                        <RoleIcon roleId={d.id} size={16} className="flex-shrink-0" />
+                                        <span className="truncate">{d.label}</span>
+                                    </button>
+                                ))}
                                 <button
-                                    key={d.id}
-                                    onClick={() => {
-                                        localStorage.setItem('longevai-auth', 'true')
-                                        navigate(`/dashboard/${d.id}`)
-                                    }}
-                                    className="glass-btn flex items-center gap-2 px-3 py-2 text-left text-sm text-brand-dark"
+                                    disabled={submitting}
+                                    onClick={() => runDevLogin('owner@longevai.test', '/hub')}
+                                    className="col-span-2 flex items-center justify-center gap-2 px-3 py-2 bg-brand-accent/15 hover:bg-brand-accent/25 border border-brand-accent/25 rounded-xl text-sm font-medium text-brand-accent-dark hover:text-brand-dark transition-all disabled:opacity-60"
                                 >
-                                    <RoleIcon roleId={d.id} size={16} className="flex-shrink-0" />
-                                    <span className="truncate">{d.label}</span>
+                                    <Home className="w-4 h-4" /> {t({ es: 'Panel Principal', en: 'Dashboard Hub' })}
                                 </button>
-                            ))}
-                            <button
-                                onClick={() => {
-                                    localStorage.setItem('longevai-auth', 'true')
-                                    navigate('/hub')
-                                }}
-                                className="col-span-2 flex items-center justify-center gap-2 px-3 py-2 bg-brand-accent/15 hover:bg-brand-accent/25 border border-brand-accent/25 rounded-xl text-sm font-medium text-brand-accent-dark hover:text-brand-dark transition-all"
-                            >
-                                <Home className="w-4 h-4" /> {t({ es: 'Panel Principal', en: 'Dashboard Hub' })}
-                            </button>
+                            </div>
                         </div>
-                    </div>
+                    )}
                 </div>
 
                 <p className="text-center text-brand-muted/60 text-xs mt-6">

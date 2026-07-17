@@ -3,11 +3,13 @@ import { LogOut } from 'lucide-react'
 import { RoleIcon } from '../components/RoleIcons'
 import { LogoMark } from '../components/Logo'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useAuth } from '../auth/AuthContext'
 import LanguageSelector from '../components/LanguageSelector'
 
 export default function DashboardHub() {
     const navigate = useNavigate()
     const { t } = useLanguage()
+    const { logout } = useAuth()
 
     const DASHBOARDS = [
         { id: 'gerontologist', label: t({ es: 'Gerontólogo', en: 'Gerontologist' }), desc: t({ es: 'Resumen Maestro de Residentes', en: 'Master Resident Overview' }), color: 'from-[#2FD4C6] to-[#0E8C7E]', border: 'border-[#2FD4C6]/30' },
@@ -25,8 +27,8 @@ export default function DashboardHub() {
         { id: 'patient-portal', label: t({ es: 'Portal del Paciente', en: 'Patient Portal' }), desc: t({ es: 'Vista de Autoservicio del Residente', en: 'Resident Self-Service View' }), color: 'from-[#0E8C7E] to-[#2FD4C6]', border: 'border-[#0E8C7E]/30' },
     ]
 
-    const handleLogout = () => {
-        localStorage.removeItem('longevai-auth')
+    const handleLogout = async () => {
+        await logout()
         navigate('/login')
     }
 

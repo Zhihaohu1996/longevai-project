@@ -17,6 +17,7 @@ import {
 import { RoleIcon } from './RoleIcons'
 import { LogoMark } from './Logo'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useAuth } from '../auth/AuthContext'
 import LanguageSelector from './LanguageSelector'
 
 function useRoleNav() {
@@ -304,6 +305,7 @@ function useRoleNav() {
 export default function DashboardShell({ roleId, roleTag, title, tagline, children, badges = [], activeSection, onSectionChange, notifications = [] }) {
     const navigate = useNavigate()
     const { t } = useLanguage()
+    const { logout } = useAuth()
     const ROLE_NAV = useRoleNav()
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -319,8 +321,8 @@ export default function DashboardShell({ roleId, roleTag, title, tagline, childr
     const allNavIds = roleNav?.groups.flatMap(g => g.items.map(i => i.id)) || []
     const currentSection = activeSection || allNavIds[0] || ''
 
-    const handleLogout = () => {
-        localStorage.removeItem('longevai-auth')
+    const handleLogout = async () => {
+        await logout()
         navigate('/login')
     }
 
