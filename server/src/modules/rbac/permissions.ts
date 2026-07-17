@@ -1,0 +1,93 @@
+import { Role } from '@prisma/client'
+
+/**
+ * RBAC — the authoritative permission matrix.
+ *
+ * This module is PURE and unit-tested. The React app's role/URL is a UI hint
+ * with zero authority; every API route independently enforces what is declared
+ * here. Principle: least privilege — the chef never sees a clinical record, a
+ * family member never sees anyone but their own relative.
+ *
+ * Week 1 covers the entities that exist today. Week 2 adds medication:*,
+ * meal:*, alert:*, note:*, incident:* as those models land.
+ */
+
+export const PERMISSIONS = [
+  'org:read',
+
+  'user:read',
+  'user:write',
+
+  'resident:read',
+  'resident:write',
+  'resident:create',
+
+  'vitals:read',
+  'vitals:write',
+
+  'finance:read',
+  'finance:write',
+
+  'audit:read',
+] as const
+
+export type Permission = (typeof PERMISSIONS)[number]
+
+/**
+ * Roles whose reads are limited to residents explicitly linked to them via
+ * ResidentAccess. Everyone else is scoped to the organization.
+ */
+export const RESIDENT_SCOPED_ROLES: ReadonlySet<Role> = new Set([Role.FAMILY, Role.RESIDENT])
+
+const CLINICAL_READER: Permission[] = ['org:read', 'resident:read', 'vitals:read']
+
+const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
+  // Bootstrap/admin. The only role that may create staff accounts.
+  [Role.OWNER]: [...PERMISSIONS],
+
+  // Reads org-wide aggregates. Deliberately read-only.
+  [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'finance:read', 'audit:read'],
+
+  // Coordinates the whole care team.
+  [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write'],
+
+  // Deepest clinical authority.
+  [Role.GERIATRICIAN]: [...CLINICAL_READER, 'resident:write', 'vitals:write'],
+
+  [Role.FAMILY_DOCTOR]: [...CLINICAL_READER, 'resident:write', 'vitals:write'],
+
+  // Specialists: read resident context, write within their own domain.
+  [Role.PSYCHOLOGIST]: [...CLINICAL_READER],
+  [Role.PHYSIOTHERAPIST]: [...CLINICAL_READER, 'vitals:write'],
+  [Role.NUTRITIONIST]: [...CLINICAL_READER, 'vitals:write'],
+
+  // Kitchen. No clinical record access — menus/allergens only (Week 2).
+  // Needs resident *names + restrictions*, never vitals or history.
+  [Role.CHEF]: ['org:read', 'resident:read'],
+
+  // Highest-frequency data entry point: vitals, meds, incidents.
+  [Role.NURSE]: [...CLINICAL_READER, 'vitals:write'],
+
+  [Role.FINANCE]: ['org:read', 'finance:read', 'finance:write'],
+
+  // Scoped by RESIDENT_SCOPED_ROLES to their own relative only.
+  [Role.FAMILY]: ['resident:read'],
+
+  // Self-service portal.
+  [Role.RESIDENT]: ['resident:read', 'vitals:read'],
+}
+
+/** Does this role hold this permission? */
+export function can(role: Role, permission: Permission): boolean {
+  return ROLE_PERMISSIONS[role].includes(permission)
+}
+
+/** All permissions for a role (useful for the /auth/me payload). */
+export function permissionsFor(role: Role): readonly Permission[] {
+  return ROLE_PERMISSIONS[role]
+}
+
+/** Is this role limited to explicitly-linked residents? */
+export function isResidentScoped(role: Role): boolean {
+  return RESIDENT_SCOPED_ROLES.has(role)
+}

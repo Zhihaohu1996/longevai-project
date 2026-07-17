@@ -1,0 +1,199 @@
+/**
+ * Synthetic seed data.
+ *
+ * Everything here is FAKE and every resident is written with isSynthetic=true.
+ * This is what the pilot runs on for the entire 3-week sprint (roadmap §9);
+ * real residents are admitted only after the minimum-protection gate passes.
+ *
+ * Run: npm run db:seed   (or npm run db:reset for a clean slate)
+ */
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType } from '@prisma/client'
+import { hashPassword } from '../src/modules/auth/password.js'
+
+// Load .env when run directly (`npm run db:seed`). A no-op when the caller
+// (`prisma migrate reset`) has already populated the environment. Must run
+// before PrismaClient is constructed — it reads DATABASE_URL at construction.
+const envPath = fileURLToPath(new URL('../.env', import.meta.url))
+if (!process.env.DATABASE_URL && existsSync(envPath)) process.loadEnvFile(envPath)
+
+const prisma = new PrismaClient()
+
+// Dev-only. Real accounts are created by the OWNER bootstrap, never seeded.
+const DEV_PASSWORD = process.env.SEED_PASSWORD ?? 'Longevai#Dev2026'
+
+async function main(): Promise<void> {
+  if (process.env.NODE_ENV === 'production') {
+    console.error('Refusing to seed demo users into production. Use the OWNER bootstrap instead.')
+    process.exit(1)
+  }
+
+  console.log('Seeding synthetic data...')
+
+  const org = await prisma.organization.upsert({
+    where: { slug: 'san-angel' },
+    update: {},
+    create: {
+      name: 'Residencia Geriátrica San Ángel',
+      slug: 'san-angel',
+      timezone: 'America/Mexico_City',
+      currency: 'MXN',
+    },
+  })
+
+  const passwordHash = await hashPassword(DEV_PASSWORD)
+
+  const staff: Array<{ email: string; fullName: string; role: Role; language: Language }> = [
+    { email: 'owner@longevai.test', fullName: 'Ana Owner', role: Role.OWNER, language: Language.ES },
+    { email: 'ceo@longevai.test', fullName: 'Carlos Director', role: Role.CEO, language: Language.ES },
+    { email: 'gerontologo@longevai.test', fullName: 'Dra. M. García', role: Role.GERONTOLOGIST, language: Language.ES },
+    { email: 'geriatra@longevai.test', fullName: 'Dr. C. Reyes', role: Role.GERIATRICIAN, language: Language.ES },
+    { email: 'medico@longevai.test', fullName: 'Dr. A. Fuentes', role: Role.FAMILY_DOCTOR, language: Language.ES },
+    { email: 'psicologo@longevai.test', fullName: 'Dr. R. Vargas', role: Role.PSYCHOLOGIST, language: Language.ES },
+    { email: 'fisio@longevai.test', fullName: 'Lic. P. Torres', role: Role.PHYSIOTHERAPIST, language: Language.ES },
+    { email: 'nutriologo@longevai.test', fullName: 'Lic. L. Castillo', role: Role.NUTRITIONIST, language: Language.ES },
+    { email: 'chef@longevai.test', fullName: 'Chef J. Mendoza', role: Role.CHEF, language: Language.ES },
+    { email: 'enfermeria@longevai.test', fullName: 'Enf. S. Ramírez', role: Role.NURSE, language: Language.ES },
+    { email: 'finanzas@longevai.test', fullName: 'Lic. D. Herrera', role: Role.FINANCE, language: Language.ES },
+    // One English-language user so the bilingual path is exercised by default.
+    { email: 'family@longevai.test', fullName: 'Jane Morales', role: Role.FAMILY, language: Language.EN },
+  ]
+
+  const users = new Map<Role, string>()
+  for (const s of staff) {
+    const u = await prisma.user.upsert({
+      where: { orgId_email: { orgId: org.id, email: s.email } },
+      update: { fullName: s.fullName, role: s.role, language: s.language },
+      create: { orgId: org.id, passwordHash, ...s },
+    })
+    users.set(s.role, u.id)
+  }
+
+  // --- Residents (all synthetic) --------------------------------------------
+  const residents = [
+    { firstName: 'Elena', lastName: 'Morales', room: '12', birthDate: '1947-04-18', riskLevel: RiskLevel.YELLOW },
+    { firstName: 'Rosa', lastName: 'Jiménez', room: '07', birthDate: '1941-11-02', riskLevel: RiskLevel.GREEN },
+    { firstName: 'Miguel', lastName: 'Santos', room: '15', birthDate: '1939-06-25', riskLevel: RiskLevel.RED },
+  ]
+
+  const nurseId = users.get(Role.NURSE)!
+  const createdResidents: string[] = []
+
+  for (const r of residents) {
+    const existing = await prisma.resident.findFirst({
+      where: { orgId: org.id, firstName: r.firstName, lastName: r.lastName },
+    })
+    const resident =
+      existing ??
+      (await prisma.resident.create({
+        data: {
+          orgId: org.id,
+          firstName: r.firstName,
+          lastName: r.lastName,
+          birthDate: new Date(r.birthDate),
+          room: r.room,
+          admittedAt: new Date('2025-09-15'),
+          riskLevel: r.riskLevel,
+          isSynthetic: true, // <- the safety control. Never flip this in seed.
+          profile: { typology: 'Reflexiva-Social', autonomy: 'partial' },
+        },
+      }))
+    createdResidents.push(resident.id)
+
+    // LFPDPPP consents so the pilot can exercise the consent gate.
+    for (const type of [ConsentType.PRIVACY_NOTICE, ConsentType.DATA_PROCESSING]) {
+      const has = await prisma.consent.findFirst({ where: { residentId: resident.id, type } })
+      if (!has) {
+        await prisma.consent.create({
+          data: {
+            orgId: org.id,
+            residentId: resident.id,
+            type,
+            grantedAt: new Date('2025-09-15'),
+            grantedByName: `${r.firstName} ${r.lastName} (representante legal)`,
+          },
+        })
+      }
+    }
+  }
+
+  // --- Vital signs: 30 days of plausible readings ---------------------------
+  const firstResident = createdResidents[0]!
+  const existingVitals = await prisma.vitalSign.count({ where: { residentId: firstResident } })
+
+  if (existingVitals === 0) {
+    const rows: Array<{
+      orgId: string
+      residentId: string
+      type: VitalType
+      value: number
+      unit: string
+      measuredAt: Date
+      recordedById: string
+    }> = []
+
+    for (const residentId of createdResidents) {
+      for (let day = 30; day >= 0; day--) {
+        const at = new Date()
+        at.setUTCDate(at.getUTCDate() - day)
+        at.setUTCHours(8, 0, 0, 0)
+
+        // Deterministic pseudo-variation (no Math.random: a reproducible seed
+        // means a wipe+reseed produces identical charts, which makes the
+        // wipe-verify gate meaningful).
+        const wobble = ((day * 7919) % 13) - 6
+
+        rows.push(
+          { orgId: org.id, residentId, type: VitalType.BP_SYSTOLIC, value: 128 + wobble, unit: 'mmHg', measuredAt: at, recordedById: nurseId },
+          { orgId: org.id, residentId, type: VitalType.BP_DIASTOLIC, value: 78 + (wobble % 5), unit: 'mmHg', measuredAt: at, recordedById: nurseId },
+          { orgId: org.id, residentId, type: VitalType.GLUCOSE, value: 105 + wobble * 2, unit: 'mg/dL', measuredAt: at, recordedById: nurseId },
+          { orgId: org.id, residentId, type: VitalType.SPO2, value: 96 + (wobble % 3), unit: '%', measuredAt: at, recordedById: nurseId },
+          { orgId: org.id, residentId, type: VitalType.HEART_RATE, value: 72 + wobble, unit: 'bpm', measuredAt: at, recordedById: nurseId },
+        )
+      }
+    }
+    await prisma.vitalSign.createMany({ data: rows })
+    console.log(`  ${rows.length} vital sign readings`)
+  }
+
+  // --- Family access: Jane sees ONLY Elena ---------------------------------
+  const familyUserId = users.get(Role.FAMILY)!
+  await prisma.residentAccess.upsert({
+    where: { userId_residentId: { userId: familyUserId, residentId: firstResident } },
+    update: {},
+    create: { userId: familyUserId, residentId: firstResident, relation: 'daughter' },
+  })
+
+  // --- Fixed inputs (versioned master data) --------------------------------
+  await prisma.fixedInput.upsert({
+    where: { key_version: { key: 'scale.barthel', version: 1 } },
+    update: {},
+    create: {
+      key: 'scale.barthel',
+      version: 1,
+      payload: {
+        name: { es: 'Índice de Barthel', en: 'Barthel Index' },
+        range: [0, 100],
+        interpretation: [
+          { max: 20, es: 'Dependencia total', en: 'Total dependency' },
+          { max: 60, es: 'Dependencia severa', en: 'Severe dependency' },
+          { max: 90, es: 'Dependencia moderada', en: 'Moderate dependency' },
+          { max: 99, es: 'Dependencia leve', en: 'Slight dependency' },
+          { max: 100, es: 'Independiente', en: 'Independent' },
+        ],
+      },
+    },
+  })
+
+  console.log(`\nSeeded: org=${org.name}, ${staff.length} users, ${createdResidents.length} residents`)
+  console.log(`Dev login password for every seeded user: ${DEV_PASSWORD}`)
+  console.log('All residents are isSynthetic=true.\n')
+}
+
+main()
+  .catch((e) => {
+    console.error(e)
+    process.exit(1)
+  })
+  .finally(() => void prisma.$disconnect())

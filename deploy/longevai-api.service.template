@@ -1,0 +1,69 @@
+# LongevAI API — systemd unit
+#
+# Install:
+#   sudo cp deploy/longevai-api.service.template /etc/systemd/system/longevai-api.service
+#   # fill in the ### PENDING ### values first
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now longevai-api
+#   systemctl status longevai-api
+#
+# Mirrors the existing `develop-longevai` pattern on the VPS.
+
+[Unit]
+Description=LongevAI API (Fastify)
+Documentation=https://github.com/Alecsiomatic/longevai--master
+After=network-online.target mariadb.service
+Wants=network-online.target
+Requires=mariadb.service
+
+[Service]
+Type=simple
+
+### PENDING ### — dedicated unprivileged service account (create it; do NOT use root)
+#   sudo useradd --system --home /srv/longevai-api --shell /usr/sbin/nologin longevai
+User=longevai
+Group=longevai
+
+### PENDING ### — confirm the deploy path on the VPS
+WorkingDirectory=/srv/longevai-api
+
+# Secrets live here, owned by the service user, chmod 600. Never in the repo.
+EnvironmentFile=/srv/longevai-api/.env
+Environment=NODE_ENV=production
+# The whole stack is UTC end to end; only the UI localizes to America/Mexico_City.
+Environment=TZ=UTC
+
+### PENDING ### — confirm node path (`which node`); Node >= 22 required
+ExecStart=/usr/bin/node dist/index.js
+
+# Graceful: index.ts traps SIGTERM, drains in-flight requests, closes the pool.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+Restart=on-failure
+RestartSec=5
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=longevai-api
+
+# --- Hardening -------------------------------------------------------------
+# This process handles health data. Give it the minimum the OS can grant.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictNamespaces=true
+RestrictSUIDSGID=true
+LockPersonality=true
+MemoryDenyWriteExecute=false
+# ProtectSystem=strict makes everything read-only except what we list here:
+ReadWritePaths=/srv/longevai-api/var
+# The API listens on loopback only; nginx terminates TLS and proxies to it.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,297 @@
+// LongevAI — Prisma schema (Phase 1 / Week 1 core)
+//
+// Target: MariaDB 11.x via the `mysql` provider.
+//
+// CONVENTIONS (enforced across the codebase — see src/lib/money.ts):
+//   * MONEY is ALWAYS stored as BigInt CENTAVOS (1 MXN = 100 centavos).
+//     Never Float/Double for money. Format for display only, via the shared
+//     money util, with Intl.NumberFormat + currency MXN.
+//   * TIME is always UTC. The DB session runs time_zone='+00:00' and the Node
+//     process runs TZ=UTC. Render in America/Mexico_City at the edges only.
+//   * i18n: we store ENUM CODES and user free text as-entered — NEVER a
+//     rendered display string. All labels are localized in the app layer, so a
+//     record can be shown in both ES and EN without a migration.
+//   * MULTI-TENANCY: every domain table carries `orgId`. Single facility today,
+//     but every query is org-scoped so a second residence is additive.
+//   * MySQL provider has NO scalar lists — use a JSON column or a join table.
+//
+// Week 2 adds: Medication, MedicationLog, SpecialistNote, Alert, Incident,
+// Meal/Menu/Restriction/Allergen/MealAdherence, CareCycle, Assessment.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums  (stored as codes; display labels are localized in the app)
+// ---------------------------------------------------------------------------
+
+enum Role {
+  OWNER // bootstrap/admin — full org access
+  CEO
+  GERONTOLOGIST
+  GERIATRICIAN
+  FAMILY_DOCTOR
+  PSYCHOLOGIST
+  PHYSIOTHERAPIST
+  NUTRITIONIST
+  CHEF
+  NURSE
+  FINANCE
+  FAMILY // sees ONLY their linked resident
+  RESIDENT // self-service portal
+}
+
+enum Language {
+  ES
+  EN
+}
+
+enum RiskLevel {
+  GREEN
+  YELLOW
+  RED
+}
+
+enum VitalType {
+  BP_SYSTOLIC
+  BP_DIASTOLIC
+  GLUCOSE
+  SPO2
+  TEMPERATURE
+  HEART_RATE
+  WEIGHT
+}
+
+enum ConsentType {
+  PRIVACY_NOTICE // aviso de privacidad (LFPDPPP)
+  DATA_PROCESSING // consentimiento de tratamiento de datos
+  INTL_TRANSFER_AI // transferencia internacional (Anthropic/Claude)
+}
+
+enum AuditAction {
+  READ
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGIN_FAILED
+  LOGOUT
+  EXPORT
+}
+
+// ---------------------------------------------------------------------------
+// Tenancy & identity
+// ---------------------------------------------------------------------------
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String   @db.VarChar(160)
+  slug      String   @unique @db.VarChar(80)
+  timezone  String   @default("America/Mexico_City") @db.VarChar(64)
+  // Display currency. Amounts are stored as BigInt centavos regardless.
+  currency  String   @default("MXN") @db.VarChar(3)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users     User[]
+  residents Resident[]
+  auditLogs AuditLog[]
+
+  @@map("organizations")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  orgId        String
+  email        String    @db.VarChar(190)
+  // argon2id hash. NEVER log or return this field.
+  passwordHash String    @db.VarChar(255)
+  fullName     String    @db.VarChar(160)
+  role         Role
+  language     Language  @default(ES)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  org            Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  refreshTokens  RefreshToken[]
+  // A FAMILY/RESIDENT user is scoped to exactly these residents.
+  residentLinks  ResidentAccess[]
+  recordedVitals VitalSign[]      @relation("VitalRecordedBy")
+
+  @@unique([orgId, email])
+  @@index([orgId, role])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  // SHA-256 of the token — the raw token is never stored.
+  tokenHash String    @unique @db.VarChar(64)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  userAgent String?   @db.VarChar(255)
+  ip        String?   @db.VarChar(45)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("refresh_tokens")
+}
+
+// Explicit per-resident grant. This is what stops a FAMILY user from reading
+// anyone else's record — enforced server-side on every resident-scoped route.
+model ResidentAccess {
+  id         String   @id @default(cuid())
+  userId     String
+  residentId String
+  // e.g. "daughter", "primary nurse" — informational only.
+  relation   String?  @db.VarChar(80)
+  createdAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, residentId])
+  @@index([residentId])
+  @@map("resident_access")
+}
+
+// ---------------------------------------------------------------------------
+// Clinical core
+// ---------------------------------------------------------------------------
+
+model Resident {
+  id           String    @id @default(cuid())
+  orgId        String
+  firstName    String    @db.VarChar(80)
+  lastName     String    @db.VarChar(80)
+  birthDate    DateTime  @db.Date
+  room         String?   @db.VarChar(20)
+  admittedAt   DateTime  @db.Date
+  dischargedAt DateTime? @db.Date
+  riskLevel    RiskLevel @default(GREEN)
+
+  // SAFETY CONTROL (roadmap §9): every row is synthetic until proven otherwise.
+  // Creating a resident with isSynthetic=false additionally requires the env
+  // flag ALLOW_REAL_PHI=true AND a captured consent. Two controls, not one.
+  isSynthetic Boolean @default(true)
+
+  // Free text, stored as entered by staff (not translated).
+  notes   String? @db.Text
+  // Flexible attributes (Amatista typology, preferences). JSON because the
+  // mysql provider has no scalar lists.
+  profile Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  org        Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  vitals     VitalSign[]
+  consents   Consent[]
+  accessList ResidentAccess[]
+
+  @@index([orgId, riskLevel])
+  @@index([orgId, isSynthetic])
+  @@map("residents")
+}
+
+// Time-series. One row per (resident, type, measuredAt) reading.
+// Blood pressure is stored as two rows (BP_SYSTOLIC + BP_DIASTOLIC).
+model VitalSign {
+  id           String    @id @default(cuid())
+  orgId        String
+  residentId   String
+  type         VitalType
+  value        Decimal   @db.Decimal(8, 2)
+  unit         String    @db.VarChar(16)
+  measuredAt   DateTime
+  recordedById String?
+  note         String?   @db.VarChar(255)
+  createdAt    DateTime  @default(now())
+
+  resident   Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  recordedBy User?    @relation("VitalRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  // The index that makes the charts fast: newest-first per resident+type.
+  @@index([residentId, type, measuredAt])
+  @@index([orgId, measuredAt])
+  @@map("vital_signs")
+}
+
+// LFPDPPP consent capture. Required before a resident may hold real PHI, and
+// INTL_TRANSFER_AI is required before their data may be sent to Claude.
+model Consent {
+  id            String      @id @default(cuid())
+  orgId         String
+  residentId    String
+  type          ConsentType
+  grantedAt     DateTime
+  // Who signed (legal representative). Free text, as entered.
+  grantedByName String      @db.VarChar(160)
+  documentPath  String?     @db.VarChar(500)
+  revokedAt     DateTime?
+  createdAt     DateTime    @default(now())
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@index([residentId, type])
+  @@map("consents")
+}
+
+// ---------------------------------------------------------------------------
+// Governance
+// ---------------------------------------------------------------------------
+
+// Append-only, hash-chained. Each row hashes its own content + prevHash, so a
+// silent edit or deletion breaks the chain and is detectable.
+// The application NEVER updates or deletes here; grant the DB user
+// INSERT+SELECT only on this table (see the deploy runbook).
+model AuditLog {
+  id          String      @id @default(cuid())
+  orgId       String
+  at          DateTime    @default(now())
+  actorUserId String?
+  actorRole   Role?
+  action      AuditAction
+  entityType  String      @db.VarChar(64)
+  entityId    String?     @db.VarChar(64)
+  // Never put PHI values in here — field names only, not contents.
+  metadata    Json?
+  ip          String?     @db.VarChar(45)
+  userAgent   String?     @db.VarChar(255)
+  prevHash    String?     @db.VarChar(64)
+  hash        String      @db.VarChar(64)
+
+  org Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, at])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+// Versioned master data (clinical scales, protocols, typologies).
+// NEVER edited in place: a change inserts a new (key, version) row and
+// deactivates the previous one, so historical records stay reproducible.
+model FixedInput {
+  id            String   @id @default(cuid())
+  key           String   @db.VarChar(80)
+  version       Int
+  payload       Json
+  isActive      Boolean  @default(true)
+  effectiveFrom DateTime @default(now())
+  createdAt     DateTime @default(now())
+
+  @@unique([key, version])
+  @@index([key, isActive])
+  @@map("fixed_inputs")
+}

@@ -1,0 +1,88 @@
+import Fastify, { type FastifyInstance, type FastifyBaseLogger } from 'fastify'
+import cookie from '@fastify/cookie'
+import helmet from '@fastify/helmet'
+import rateLimit from '@fastify/rate-limit'
+import { randomUUID } from 'node:crypto'
+import { env, isProd } from './config/env.js'
+import { logger } from './lib/logger.js'
+import { errorHandler } from './lib/errors.js'
+import { forbidden } from './lib/errors.js'
+import { healthRoutes } from './modules/health/health.routes.js'
+import { authRoutes } from './modules/auth/auth.routes.js'
+import { residentRoutes } from './modules/residents/residents.routes.js'
+import { vitalRoutes } from './modules/vitals/vitals.routes.js'
+
+const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+
+export async function buildApp(): Promise<FastifyInstance> {
+  const app = Fastify({
+    // pino's Logger and Fastify's FastifyBaseLogger are structurally compatible
+    // at runtime; the cast keeps the instance at the default generic so route
+    // plugins typed as plain `FastifyInstance` register cleanly.
+    loggerInstance: logger as unknown as FastifyBaseLogger,
+    // Correlation ID: echoed in every error envelope so a user can report
+    // "request 0f3a…" and we can find that exact line in the logs.
+    genReqId: (req) => (req.headers['x-request-id'] as string) ?? randomUUID(),
+    trustProxy: true, // behind nginx — required for a correct req.ip
+    bodyLimit: 1_048_576, // 1 MiB
+  })
+
+  await app.register(helmet, {
+    // The SPA is served by nginx, not here; this API returns JSON only.
+    contentSecurityPolicy: false,
+  })
+
+  await app.register(cookie, {
+    parseOptions: { httpOnly: true, sameSite: 'lax', secure: isProd },
+  })
+
+  await app.register(rateLimit, {
+    max: 300,
+    timeWindow: '1 minute',
+    // Login is bruteforce-able; it gets its own tighter budget below.
+    keyGenerator: (req) => req.ip,
+  })
+
+  /**
+   * CSRF defence-in-depth. SameSite=Lax already stops a cross-site form POST
+   * from carrying our cookies; this rejects any state-changing request whose
+   * Origin is not us. (A double-submit token is Week-3 hardening.)
+   */
+  app.addHook('onRequest', async (req) => {
+    if (!isProd || !MUTATING.has(req.method)) return
+    const origin = req.headers.origin
+    if (!origin) return // non-browser client (curl, server-to-server)
+    const host = req.headers.host
+    if (host && !origin.endsWith(host)) {
+      req.log.warn({ origin, host }, 'cross-origin mutation blocked')
+      throw forbidden('Cross-origin request rejected')
+    }
+  })
+
+  app.setErrorHandler(errorHandler)
+
+  app.setNotFoundHandler((req, reply) => {
+    void reply.status(404).send({
+      error: { code: 'NOT_FOUND', message: `No route for ${req.method} ${req.url}`, requestId: req.id },
+    })
+  })
+
+  // Everything is versioned from day one: /api/v1/*. nginx proxies /api/ here.
+  await app.register(
+    async (v1) => {
+      await v1.register(healthRoutes)
+      await v1.register(async (scoped) => {
+        // Tighter budget on credential endpoints.
+        await scoped.register(rateLimit, { max: 10, timeWindow: '1 minute' })
+        await scoped.register(authRoutes)
+      })
+      // Domain routes (all enforce requireAuth + permission + org/resident scope).
+      await v1.register(residentRoutes)
+      await v1.register(vitalRoutes)
+    },
+    { prefix: '/api/v1' },
+  )
+
+  logger.info({ env: env.NODE_ENV, demoMode: env.DEMO_MODE }, 'app built')
+  return app
+}

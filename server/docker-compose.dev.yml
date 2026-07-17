@@ -1,0 +1,41 @@
+# Local DEVELOPMENT database only — disposable, synthetic data.
+#
+# This is NOT the production database. Production is the company's own MariaDB
+# on their VPS (see ../PENDING-INPUTS.md). This container exists so we can build
+# and verify against real MariaDB without their server. Everything here is a
+# throwaway local secret.
+#
+#   docker compose -f docker-compose.dev.yml up -d      # start
+#   docker compose -f docker-compose.dev.yml down        # stop (keeps volume)
+#   docker compose -f docker-compose.dev.yml down -v     # stop + delete data
+#
+# Port 3307 on the host avoids the MySQL 8 already listening on 3306.
+
+services:
+  mariadb:
+    image: mariadb:11.4
+    container_name: longevai-mariadb-dev
+    restart: unless-stopped
+    ports:
+      - '3307:3306'
+    environment:
+      MARIADB_ROOT_PASSWORD: devroot
+      MARIADB_DATABASE: longevai_dev
+      MARIADB_USER: longevai
+      MARIADB_PASSWORD: devpass
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      # Pin the session/server timezone to UTC to match the app (TZ=UTC) and
+      # Prisma — the whole stack is UTC end to end.
+      - --default-time-zone=+00:00
+    volumes:
+      - longevai_mariadb_dev:/var/lib/mysql
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  longevai_mariadb_dev:

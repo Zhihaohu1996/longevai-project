@@ -1,0 +1,93 @@
+# LongevAI — nginx site (SPA + API, same origin)
+#
+# Replaces deploy/nginx-longevai.conf, which serves the SPA over plain HTTP.
+# Serving SPA and API from ONE origin is deliberate: no CORS, and the auth
+# cookies can stay httpOnly + SameSite=Lax.
+#
+# Install:
+#   sudo cp deploy/nginx-longevai-api.conf.template /etc/nginx/sites-available/longevai
+#   # fill in every ### PENDING ### below
+#   sudo ln -sf /etc/nginx/sites-available/longevai /etc/nginx/sites-enabled/longevai
+#   sudo nginx -t && sudo systemctl reload nginx
+#
+# TLS: run certbot BEFORE enabling this file, or nginx -t fails on missing certs:
+#   sudo certbot --nginx -d longevai.cerounocero.online
+
+# Redirect all plain HTTP to HTTPS.
+server {
+    listen 80;
+    listen [::]:80;
+    ### PENDING ### — confirm the domain
+    server_name longevai.cerounocero.online;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+
+    ### PENDING ### — confirm the domain
+    server_name longevai.cerounocero.online;
+
+    ### PENDING ### — certbot writes these; confirm the paths it produced
+    ssl_certificate     /etc/letsencrypt/live/longevai.cerounocero.online/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/longevai.cerounocero.online/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache shared:SSL:10m;
+
+    # HSTS. Only enable once HTTPS is confirmed working — it is hard to undo
+    # (browsers cache it), and a broken cert then locks users out entirely.
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+
+    ### PENDING ### — RESOLVE THE DISCREPANCY:
+    #   README.md says the SPA web root is /srv/longevai
+    #   deploy/nginx-longevai.conf says /var/www/longevai
+    # Confirm which is live on the VPS and use that here.
+    root /srv/longevai;
+    index index.html;
+
+    # Health data: never let an intermediary cache an API response.
+    location /api/ {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Correlation ID: the API echoes this in every error envelope.
+        proxy_set_header X-Request-Id      $request_id;
+
+        proxy_connect_timeout 5s;
+        proxy_send_timeout    30s;
+        # Generous: a Claude call in Week 2 can legitimately take a while.
+        proxy_read_timeout    120s;
+
+        proxy_buffering off;
+        add_header Cache-Control "no-store" always;
+    }
+
+    # SPA fallback — every non-file path serves index.html for client routing.
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Hashed build assets are immutable; index.html must never be cached or
+    # users get a stale bundle pointed at a new API.
+    location ~* \.(?:js|css|svg|png|jpg|jpeg|gif|ico|woff2?)$ {
+        expires 30d;
+        access_log off;
+        add_header Cache-Control "public, max-age=2592000, immutable";
+    }
+
+    location = /index.html {
+        add_header Cache-Control "no-store" always;
+    }
+
+    client_max_body_size 10m;   # resident photos (Week 3)
+}
