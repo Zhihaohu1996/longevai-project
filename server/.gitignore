@@ -1,0 +1,6 @@
+# Runtime data — NEVER commit.
+# Backups and uploads contain real PHI in production; keep them out of git.
+var/
+
+# Build output
+dist/
