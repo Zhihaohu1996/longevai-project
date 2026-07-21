@@ -20,6 +20,7 @@ import FamilyPortal from './pages/FamilyPortal'
 import Patient360Dashboard from './pages/Patient360Dashboard'
 import PatientPortal from './pages/PatientPortal'
 import DummyDashboard from './pages/DummyDashboard'
+import ResidentReport from './pages/ResidentReport'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -92,6 +93,8 @@ export default function App() {
               {/* Patient 360 is a shared clinician record — any authed staff may view. */}
               <Route path="/dashboard/patient-360" element={<ProtectedRoute><Patient360Dashboard /></ProtectedRoute>} />
               <Route path="/dashboard/patient-portal" element={<ProtectedRoute role="RESIDENT"><PatientPortal /></ProtectedRoute>} />
+              {/* Printable resident report — any authed staff with resident access. */}
+              <Route path="/report/:residentId" element={<ProtectedRoute><ResidentReport /></ProtectedRoute>} />
               <Route path="/dashboard/:dashboardId" element={<GuardedDummy />} />
               <Route path="*" element={<Navigate to="/login" replace />} />
             </Routes>

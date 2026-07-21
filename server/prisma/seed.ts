@@ -154,7 +154,17 @@ async function main(): Promise<void> {
       }
     }
     await prisma.vitalSign.createMany({ data: rows })
-    console.log(`  ${rows.length} vital sign readings`)
+
+    // Demo touch: give Elena a recent low glucose (later than the 08:00 series)
+    // so the conflict engine flags a SECOND resident — a WARNING, distinct from
+    // Miguel's CRITICAL — making the "needs attention" view feel alive.
+    const elenaId = createdResidents[0]!
+    const recent = new Date()
+    recent.setUTCHours(12, 0, 0, 0)
+    await prisma.vitalSign.create({
+      data: { orgId: org.id, residentId: elenaId, type: VitalType.GLUCOSE, value: 62, unit: 'mg/dL', measuredAt: recent, recordedById: nurseId },
+    })
+    console.log(`  ${rows.length + 1} vital sign readings`)
   }
 
   // --- Care coordination inputs (Week 2): medications + meal adherence ------

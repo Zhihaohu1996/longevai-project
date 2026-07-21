@@ -17,6 +17,9 @@ import {
     Building2, Globe, Pencil, Save
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { flags } from '../lib/config'
+import { useResidents } from '../data/nursing'
+import { useResidentWellness } from '../data/wellness'
 
 /* ================================================================
    RESIDENT DATA -- families with multiple loved ones
@@ -355,10 +358,32 @@ function saveProfile(p) { localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringi
    MAIN COMPONENT
    ================================================================ */
 
+// Gentle, family-facing framing of the clinical risk level (never alarming).
+const WELL_STATUS = {
+    GREEN: { label: { es: 'Estable y bien', en: 'Stable and well' }, cls: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
+    YELLOW: { label: { es: 'En seguimiento', en: 'Being monitored' }, cls: 'text-amber-700 bg-amber-50 border-amber-200' },
+    RED: { label: { es: 'Atención cercana del equipo', en: 'Close team attention' }, cls: 'text-red-700 bg-red-50 border-red-200' },
+}
+const WELL_VITAL = {
+    GLUCOSE: { es: 'Glucosa', en: 'Glucose' },
+    SPO2: { es: 'Oxígeno', en: 'Oxygen' },
+    HEART_RATE: { es: 'Pulso', en: 'Pulse' },
+    TEMPERATURE: { es: 'Temp', en: 'Temp' },
+}
+
 export default function FamilyPortal() {
   const { t, lang } = useLanguage()
     const [activeSection, setActiveSection] = useState('overview')
     const [selectedResident, setSelectedResident] = useState(RESIDENTS[0])
+
+    /* Live data: the family user is scoped to their linked resident (Elena),
+       so useResidents() returns just that one. We show the REAL loved one's
+       name + a family-safe wellness summary; the warm mock elements stay. */
+    const useLive = flags.api.residents && !flags.demoMode
+    const { residents: liveResidents } = useResidents()
+    const linkedResident = useLive ? (liveResidents[0] ?? null) : null
+    const { wellness } = useResidentWellness(linkedResident?.id ?? null)
+    const displayName = linkedResident ? linkedResident.name : selectedResident.name
 
     /* Modals */
     const [selectedDimension, setSelectedDimension] = useState(null)
@@ -487,20 +512,26 @@ export default function FamilyPortal() {
                             <User className="w-5 h-5 text-brand-accent" />
                             <span className="text-sm font-semibold text-brand-dark">{t({ es: 'Mi ser querido:', en: 'My loved one:' })}</span>
                         </div>
-                        <div className="relative">
-                            <select
-                                value={selectedResident.id}
-                                onChange={e => setSelectedResident(RESIDENTS.find(r => r.id === Number(e.target.value)))}
-                                className="appearance-none glass-input px-4 py-2 pr-8 text-sm font-medium text-brand-dark focus:outline-none"
-                            >
-                                {RESIDENTS.map(r => (
-                                    <option key={r.id} value={r.id}>{r.name} ({t({ es: 'Habitación', en: 'Room' })} {r.room})</option>
-                                ))}
-                            </select>
-                            <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-brand-muted pointer-events-none" />
-                        </div>
+                        {linkedResident ? (
+                            <span className="glass-input px-4 py-2 text-sm font-medium text-brand-dark inline-block">
+                                {displayName} ({t({ es: 'Habitación', en: 'Room' })} {linkedResident.room})
+                            </span>
+                        ) : (
+                            <div className="relative">
+                                <select
+                                    value={selectedResident.id}
+                                    onChange={e => setSelectedResident(RESIDENTS.find(r => r.id === Number(e.target.value)))}
+                                    className="appearance-none glass-input px-4 py-2 pr-8 text-sm font-medium text-brand-dark focus:outline-none"
+                                >
+                                    {RESIDENTS.map(r => (
+                                        <option key={r.id} value={r.id}>{r.name} ({t({ es: 'Habitación', en: 'Room' })} {r.room})</option>
+                                    ))}
+                                </select>
+                                <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-4 h-4 text-brand-muted pointer-events-none" />
+                            </div>
+                        )}
                         <div className="flex flex-wrap gap-3 text-xs text-brand-muted">
-                            <span>{t({ es: 'Edad:', en: 'Age:' })} <strong className="text-brand-dark">{selectedResident.age}</strong></span>
+                            <span>{t({ es: 'Edad:', en: 'Age:' })} <strong className="text-brand-dark">{linkedResident ? linkedResident.age : selectedResident.age}</strong></span>
                             <span>{t({ es: 'Semana:', en: 'Week:' })} <strong className="text-brand-dark">{selectedResident.week}/16</strong></span>
                             <span>{t({ es: 'Equipo:', en: 'Team:' })} <strong className="text-brand-dark">{t(selectedResident.careTeam)}</strong></span>
                         </div>
@@ -522,10 +553,44 @@ export default function FamilyPortal() {
                         <div className="absolute top-0 right-0 w-48 h-48 bg-brand-primary/10 rounded-full blur-[80px]" />
                         <div className="relative z-10">
                             <p className="text-brand-accent-light text-sm font-medium mb-1">{t({ es: 'Semana', en: 'Week' })} {selectedResident.week} {t({ es: 'de', en: 'of' })} 16</p>
-                            <h2 className="text-2xl font-bold mb-2">{selectedResident.name} -- {t({ es: 'Actualización de la semana ' + selectedResident.week, en: 'Week ' + selectedResident.week + ' Update' })}</h2>
+                            <h2 className="text-2xl font-bold mb-2">{displayName} -- {t({ es: 'Actualización de la semana ' + selectedResident.week, en: 'Week ' + selectedResident.week + ' Update' })}</h2>
                             <p className="text-white/60 text-sm max-w-lg leading-relaxed">{t(data.welcomeMessage)}</p>
                         </div>
                     </div>
+
+                    {/* Real wellbeing summary (live data) — the family sees their
+                        actual loved one's status, framed gently. */}
+                    {useLive && wellness && (
+                        <div className="glass-card p-5">
+                            <div className="flex items-start justify-between gap-3 mb-3">
+                                <div>
+                                    <h3 className="text-sm font-bold text-brand-dark uppercase tracking-wide flex items-center gap-2">
+                                        <Heart className="w-4 h-4 text-brand-accent" /> {t({ es: 'Bienestar de ', en: 'Wellbeing of ' })}{displayName}
+                                    </h3>
+                                    <p className="text-xs text-brand-muted mt-0.5">
+                                        {t({ es: 'Habitación', en: 'Room' })} {linkedResident.room} · {linkedResident.age} {t({ es: 'años', en: 'years' })} · {t({ es: 'información en tiempo real', en: 'live information' })}
+                                    </p>
+                                </div>
+                                <span className={`px-3 py-1 rounded-full border text-xs font-semibold flex-shrink-0 ${(WELL_STATUS[wellness.status] ?? WELL_STATUS.GREEN).cls}`}>
+                                    {t((WELL_STATUS[wellness.status] ?? WELL_STATUS.GREEN).label)}
+                                </span>
+                            </div>
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                {wellness.vitals.filter(v => WELL_VITAL[v.type]).map(v => (
+                                    <div key={v.type} className="p-2.5 rounded-xl bg-white/50 border border-white/60 text-center">
+                                        <p className="text-[10px] text-brand-muted uppercase">{t(WELL_VITAL[v.type])}</p>
+                                        <p className="text-base font-bold text-brand-dark">{v.value} <span className="text-[10px] font-normal text-brand-muted">{v.unit}</span></p>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 mt-3 text-xs text-brand-muted">
+                                {wellness.mealAveragePct != null && (
+                                    <span>{t({ es: 'Alimentación reciente', en: 'Recent nutrition' })}: <b className="text-brand-dark">{wellness.mealAveragePct}%</b></span>
+                                )}
+                                <span>{t({ es: 'El equipo de cuidado está atendiendo', en: 'The care team is attending to' })} <b className="text-brand-dark">{wellness.careItems}</b> {t({ es: 'punto(s)', en: 'item(s)' })}</span>
+                            </div>
+                        </div>
+                    )}
 
                     {/* Radar + Daily Snapshot */}
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

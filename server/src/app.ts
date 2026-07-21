@@ -14,6 +14,8 @@ import { vitalRoutes } from './modules/vitals/vitals.routes.js'
 import { alertRoutes } from './modules/alerts/alerts.routes.js'
 import { mealRoutes } from './modules/meals/meals.routes.js'
 import { overviewRoutes } from './modules/overview/overview.routes.js'
+import { reportRoutes } from './modules/reports/reports.routes.js'
+import { wellnessRoutes } from './modules/wellness/wellness.routes.js'
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
@@ -85,6 +87,8 @@ export async function buildApp(): Promise<FastifyInstance> {
       await v1.register(alertRoutes)
       await v1.register(mealRoutes)
       await v1.register(overviewRoutes)
+      await v1.register(reportRoutes)
+      await v1.register(wellnessRoutes)
     },
     { prefix: '/api/v1' },
   )

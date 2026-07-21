@@ -14,6 +14,7 @@ import {
 import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import AlertsPanel from '../components/AlertsPanel'
+import OverviewPanel from '../components/OverviewPanel'
 
 
 
@@ -339,8 +340,9 @@ export default function GeriatricianDashboard() {
                         <KpiCard icon={Pill} label={t({ es: 'Medicamentos Activos', en: 'Active Medications' })} value={data.medications.length} color="text-blue-500" onClick={() => setActiveSection('medications')} />
                     </div>
 
-                    {/* Cross-role alerts (Week 2 A-4): conflicts raised by nursing or the
-                        rule engine surface here on the geriatrician's panel too. */}
+                    {/* Cross-role real-data (Week 2 A-4/A-10): the same facility overview
+                        and alerts the nurse sees, so the picture is consistent across roles. */}
+                    {flags.api.alerts && !flags.demoMode && <OverviewPanel />}
                     {flags.api.alerts && !flags.demoMode && <AlertsPanel />}
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

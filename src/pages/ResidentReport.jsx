@@ -1,0 +1,213 @@
+import { useParams, useNavigate } from 'react-router-dom'
+import { ArrowLeft, Printer, Loader2, ShieldAlert, AlertTriangle, Info } from 'lucide-react'
+import { useLanguage } from '../i18n/LanguageContext'
+import { LogoMark } from '../components/Logo'
+import LanguageSelector from '../components/LanguageSelector'
+import { useResidentReport } from '../data/report'
+
+const RISK = {
+  GREEN: { es: 'Verde (estable)', en: 'Green (stable)', cls: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
+  YELLOW: { es: 'Amarillo (atención)', en: 'Yellow (attention)', cls: 'text-amber-700 bg-amber-50 border-amber-200' },
+  RED: { es: 'Rojo (crítico)', en: 'Red (critical)', cls: 'text-red-700 bg-red-50 border-red-200' },
+}
+const VITAL = {
+  BP_SYSTOLIC: { es: 'PA sistólica', en: 'BP systolic' },
+  BP_DIASTOLIC: { es: 'PA diastólica', en: 'BP diastolic' },
+  GLUCOSE: { es: 'Glucosa', en: 'Glucose' },
+  SPO2: { es: 'SpO₂', en: 'SpO₂' },
+  TEMPERATURE: { es: 'Temperatura', en: 'Temperature' },
+  HEART_RATE: { es: 'Frecuencia cardíaca', en: 'Heart rate' },
+  WEIGHT: { es: 'Peso', en: 'Weight' },
+}
+const MEAL = {
+  BREAKFAST: { es: 'Desayuno', en: 'Breakfast' },
+  LUNCH: { es: 'Comida', en: 'Lunch' },
+  DINNER: { es: 'Cena', en: 'Dinner' },
+  SNACK: { es: 'Colación', en: 'Snack' },
+}
+const SEV = {
+  CRITICAL: { Icon: ShieldAlert, cls: 'text-red-700 bg-red-50 border-red-200', label: { es: 'Crítica', en: 'Critical' } },
+  WARNING: { Icon: AlertTriangle, cls: 'text-amber-700 bg-amber-50 border-amber-200', label: { es: 'Advertencia', en: 'Warning' } },
+  INFO: { Icon: Info, cls: 'text-sky-700 bg-sky-50 border-sky-200', label: { es: 'Información', en: 'Info' } },
+}
+
+function Section({ title, children }) {
+  return (
+    <section className="mt-6 break-inside-avoid">
+      <h2 className="text-[13px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-1.5 mb-3">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+export default function ResidentReport() {
+  const { residentId } = useParams()
+  const navigate = useNavigate()
+  const { t, lang } = useLanguage()
+  const { report, isLoading, isError } = useResidentReport(residentId)
+
+  const loc = lang === 'es' ? 'es-MX' : 'en-US'
+  const fmtDate = (d) => new Date(d).toLocaleDateString(loc, { year: 'numeric', month: 'long', day: 'numeric' })
+  const fmtDateTime = (d) => new Date(d).toLocaleString(loc, { dateStyle: 'medium', timeStyle: 'short' })
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center gap-2 text-slate-500">
+        <Loader2 className="w-5 h-5 animate-spin" /> {t({ es: 'Generando reporte…', en: 'Generating report…' })}
+      </div>
+    )
+  }
+  if (isError || !report) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4">
+        <p className="text-red-600">{t({ es: 'No se pudo generar el reporte.', en: 'Could not generate the report.' })}</p>
+        <button onClick={() => navigate(-1)} className="text-brand-accent underline">{t({ es: 'Volver', en: 'Back' })}</button>
+      </div>
+    )
+  }
+
+  const r = report.resident
+  const risk = RISK[r.riskLevel] ?? RISK.GREEN
+
+  return (
+    <div className="report-root min-h-screen bg-slate-100 print:bg-white">
+      <style>{`
+        @media print {
+          .no-print { display: none !important; }
+          .report-root { background: #fff !important; }
+          .report-sheet { box-shadow: none !important; margin: 0 !important; max-width: 100% !important; }
+          @page { margin: 16mm; }
+        }
+      `}</style>
+
+      {/* Toolbar (screen only) */}
+      <div className="no-print sticky top-0 z-10 bg-white/90 backdrop-blur border-b border-slate-200">
+        <div className="max-w-3xl mx-auto px-5 py-3 flex items-center justify-between">
+          <button onClick={() => navigate(-1)} className="flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900">
+            <ArrowLeft className="w-4 h-4" /> {t({ es: 'Volver', en: 'Back' })}
+          </button>
+          <div className="flex items-center gap-3">
+            <LanguageSelector variant="light" />
+            <button onClick={() => window.print()} className="btn-primary flex items-center gap-2 px-4 py-2 text-sm rounded-xl">
+              <Printer className="w-4 h-4" /> {t({ es: 'Imprimir / Descargar PDF', en: 'Print / Download PDF' })}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* The printable sheet */}
+      <div className="report-sheet max-w-3xl mx-auto my-6 bg-white shadow-lg rounded-2xl print:rounded-none px-8 sm:px-10 py-8 text-slate-800">
+        {/* Letterhead */}
+        <div className="flex items-start justify-between border-b border-slate-200 pb-4">
+          <div className="flex items-center gap-3">
+            <LogoMark size={40} radius="rounded-xl" />
+            <div>
+              <div className="text-lg font-bold text-brand-dark leading-tight">Longev<span className="text-brand-accent">Ai</span></div>
+              <div className="text-xs text-slate-500">Amatista Life · {t({ es: 'Plataforma de Cuidado', en: 'Care Platform' })}</div>
+            </div>
+          </div>
+          <div className="text-right">
+            <div className="text-sm font-semibold text-brand-dark">{t({ es: 'Reporte del Residente', en: 'Resident Report' })}</div>
+            <div className="text-xs text-slate-500">{fmtDateTime(report.generatedAt)}</div>
+          </div>
+        </div>
+
+        {/* Resident identity */}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-bold text-brand-dark">{r.firstName} {r.lastName}</h1>
+            <div className="text-sm text-slate-500 mt-0.5">
+              {t({ es: 'Habitación', en: 'Room' })} {r.room ?? '—'} · {r.age} {t({ es: 'años', en: 'years' })} · {t({ es: 'Ingreso', en: 'Admitted' })} {fmtDate(r.admittedAt)}
+            </div>
+          </div>
+          <span className={`px-3 py-1 rounded-full border text-xs font-semibold ${risk.cls}`}>
+            {t({ es: 'Riesgo', en: 'Risk' })}: {t(risk)}
+          </span>
+        </div>
+
+        {/* Active alerts */}
+        <Section title={t({ es: 'Alertas activas', en: 'Active alerts' })}>
+          {report.alerts.length === 0 ? (
+            <p className="text-sm text-slate-500">{t({ es: 'Sin alertas activas.', en: 'No active alerts.' })}</p>
+          ) : (
+            <ul className="flex flex-col gap-2">
+              {report.alerts.map((a) => {
+                const sev = SEV[a.severity] ?? SEV.INFO
+                return (
+                  <li key={a.id} className={`rounded-lg border px-3 py-2 ${sev.cls}`}>
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase">
+                      <sev.Icon className="w-3.5 h-3.5" /> {t(sev.label)}
+                    </div>
+                    <div className="text-sm font-semibold text-slate-800 mt-0.5">{t(a.title)}</div>
+                    <div className="text-xs text-slate-600 mt-0.5">{t(a.detail)}</div>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </Section>
+
+        {/* Vitals */}
+        <Section title={t({ es: 'Últimos signos vitales', en: 'Latest vital signs' })}>
+          {report.vitals.length === 0 ? (
+            <p className="text-sm text-slate-500">{t({ es: 'Sin registros.', en: 'No records.' })}</p>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {report.vitals.map((v) => (
+                <div key={v.type} className="rounded-lg border border-slate-200 px-3 py-2">
+                  <div className="text-[11px] text-slate-500">{t(VITAL[v.type] ?? { es: v.type, en: v.type })}</div>
+                  <div className="text-lg font-bold text-brand-dark tabular-nums">{v.value} <span className="text-xs font-normal text-slate-500">{v.unit}</span></div>
+                  <div className="text-[10px] text-slate-400">{fmtDate(v.measuredAt)}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Section>
+
+        {/* Meal adherence */}
+        <Section title={t({ es: 'Adherencia a comidas', en: 'Meal adherence' })}>
+          {report.meals.averagePct == null ? (
+            <p className="text-sm text-slate-500">{t({ es: 'Sin registros.', en: 'No records.' })}</p>
+          ) : (
+            <div>
+              <p className="text-sm mb-2">
+                {t({ es: 'Promedio reciente', en: 'Recent average' })}:{' '}
+                <span className={`font-bold ${report.meals.averagePct < 70 ? 'text-amber-600' : 'text-emerald-700'}`}>{report.meals.averagePct}%</span>
+                <span className="text-slate-400"> ({report.meals.recent.length} {t({ es: 'registros', en: 'records' })})</span>
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {report.meals.recent.map((m, i) => (
+                  <span key={i} className="text-[11px] rounded border border-slate-200 px-2 py-0.5 text-slate-600">
+                    {m.date} · {t(MEAL[m.mealType] ?? { es: m.mealType, en: m.mealType })} · {m.percent}%
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </Section>
+
+        {/* Medications */}
+        <Section title={t({ es: 'Medicamentos activos', en: 'Active medications' })}>
+          {report.medications.length === 0 ? (
+            <p className="text-sm text-slate-500">{t({ es: 'Sin medicamentos activos.', en: 'No active medications.' })}</p>
+          ) : (
+            <ul className="flex flex-col gap-1.5">
+              {report.medications.map((m, i) => (
+                <li key={i} className="text-sm flex items-baseline justify-between border-b border-slate-100 pb-1.5">
+                  <span className="font-medium text-slate-800">{m.name}</span>
+                  <span className="text-slate-500 text-xs">{m.doseMg} mg · {m.frequencyPerDay}×/{t({ es: 'día', en: 'day' })}{m.route ? ` · ${m.route}` : ''}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+
+        {/* Footer */}
+        <div className="mt-8 pt-4 border-t border-slate-200 text-[11px] text-slate-400 flex items-center justify-between">
+          <span>LongevAi · Amatista Life · {t({ es: 'Reporte generado', en: 'Report generated' })} {fmtDateTime(report.generatedAt)}</span>
+          {r.isSynthetic && <span className="uppercase tracking-wide">{t({ es: 'Datos sintéticos', en: 'Synthetic data' })}</span>}
+        </div>
+      </div>
+    </div>
+  )
+}

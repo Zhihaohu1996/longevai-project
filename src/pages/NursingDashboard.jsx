@@ -897,6 +897,16 @@ export default function NursingDashboard() {
                             conflict engine, which auto-evaluates after each write. */}
                         {useLiveResidents && <QuickMealRecorder residentId={activeResident.id} t={t} />}
 
+                        {/* Generate a printable / downloadable report from real data. */}
+                        {useLiveResidents && (
+                            <button
+                                onClick={() => window.open(`/report/${activeResident.id}`, '_blank')}
+                                className="flex items-center gap-1.5 px-3 py-1.5 mb-4 rounded-xl text-xs font-medium bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-colors"
+                            >
+                                <FileText className="w-3.5 h-3.5" /> {t({ es: 'Generar reporte del residente', en: 'Generate resident report' })}
+                            </button>
+                        )}
+
                         {/* Previous shift log if exists */}
                         {shiftLogs[activeResident.id + ':' + shift.id] && (
                             <div className="p-3 rounded-xl bg-brand-primary/5 border border-brand-primary/10 mb-4">

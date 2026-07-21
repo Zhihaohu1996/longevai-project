@@ -1,6 +1,10 @@
 import { TrendingUp, TrendingDown, Minus, Users, Activity, AlertTriangle, ShieldCheck, Sparkles, ClipboardList, CalendarDays, Siren, Microscope, MessageSquare, Bot } from 'lucide-react'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
 import { useLanguage } from '../i18n/LanguageContext'
+import { flags } from '../lib/config'
+import OverviewPanel from '../components/OverviewPanel'
+import AlertsPanel from '../components/AlertsPanel'
+import { useOverview } from '../data/overview'
 
 const KPI_DATA = [
   { label: { es: 'Ocupación', en: 'Occupancy' }, value: '87%', delta: '+3.2%', trend: 'up', icon: Users, color: 'from-[#8B3FD9] to-[#6E2CA5]' },
@@ -64,11 +68,34 @@ const TIMELINE_COLORS = {
 
 export default function ExecutiveDashboard({ onOpenCopilot }) {
   const { t } = useLanguage()
+  const { overview } = useOverview()
+  const useLive = flags.api.alerts && !flags.demoMode
+
+  // Keep the hard headline numbers consistent with the live overview below.
+  const kpis = KPI_DATA.map((k) =>
+    useLive && k.label.en === 'Active Alerts'
+      ? {
+          ...k,
+          value: String(overview.alerts.active),
+          delta: { es: `${overview.alerts.bySeverity.CRITICAL} críticas`, en: `${overview.alerts.bySeverity.CRITICAL} critical` },
+          trend: overview.alerts.active > 0 ? 'down' : 'up',
+        }
+      : k,
+  )
+  const riskData = useLive
+    ? [
+        { name: { es: 'Estable', en: 'Stable' }, value: overview.residents.byRisk.GREEN, color: '#22c55e' },
+        { name: { es: 'Monitoreo', en: 'Monitor' }, value: overview.residents.byRisk.YELLOW, color: '#f59e0b' },
+        { name: { es: 'Crítico', en: 'Critical' }, value: overview.residents.byRisk.RED, color: '#ef4444' },
+      ]
+    : RISK_DATA
+  const residentTotal = useLive ? overview.residents.total : 24
+
   return (
     <div className="space-y-6 max-w-[1400px] mx-auto">
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {KPI_DATA.map((kpi, i) => {
+        {kpis.map((kpi, i) => {
           const Icon = kpi.icon
           return (
             <div key={i} className="relative glass-card p-5 overflow-hidden group">
@@ -87,6 +114,11 @@ export default function ExecutiveDashboard({ onOpenCopilot }) {
           )
         })}
       </div>
+
+      {/* Live facility overview + alerts (real data, A-10) — the CEO sees the
+          same "who needs attention" picture as the care team, not a separate copy. */}
+      {flags.api.alerts && !flags.demoMode && <OverviewPanel />}
+      {flags.api.alerts && !flags.demoMode && <AlertsPanel />}
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
@@ -141,14 +173,14 @@ export default function ExecutiveDashboard({ onOpenCopilot }) {
         {/* Risk Distribution */}
         <div className="lg:col-span-2 glass-card p-6">
           <h3 className="text-[14px] font-semibold text-slate-800">{t({ es: 'Distribución de Riesgo', en: 'Risk Distribution' })}</h3>
-          <p className="text-[11px] text-slate-500">{t({ es: '24 residentes activos', en: '24 active residents' })}</p>
+          <p className="text-[11px] text-slate-500">{residentTotal} {t({ es: 'residentes activos', en: 'active residents' })}</p>
 
           <div className="flex items-center gap-6 mt-4">
             <div className="w-[140px] h-[140px] flex-shrink-0">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={RISK_DATA} innerRadius={40} outerRadius={65} paddingAngle={3} dataKey="value">
-                    {RISK_DATA.map((entry, i) => (
+                  <Pie data={riskData} innerRadius={40} outerRadius={65} paddingAngle={3} dataKey="value">
+                    {riskData.map((entry, i) => (
                       <Cell key={i} fill={entry.color} />
                     ))}
                   </Pie>
@@ -156,7 +188,7 @@ export default function ExecutiveDashboard({ onOpenCopilot }) {
               </ResponsiveContainer>
             </div>
             <div className="flex-1 space-y-3">
-              {RISK_DATA.map((r, i) => (
+              {riskData.map((r, i) => (
                 <div key={i} className="flex items-center gap-3">
                   <div className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: r.color }} />
                   <span className="text-[12px] text-slate-500 flex-1">{t(r.name)}</span>
