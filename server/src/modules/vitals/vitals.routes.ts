@@ -6,6 +6,7 @@ import { appendAudit } from '../../lib/audit.js'
 import { notFound } from '../../lib/errors.js'
 import { PageQuery, paginated } from '../../lib/pagination.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
+import { evaluateAndPersistAlerts } from '../alerts/service.js'
 
 /**
  * Vital signs — the second migrated entity, and the highest-frequency write in
@@ -145,6 +146,23 @@ export async function vitalRoutes(app: FastifyInstance): Promise<void> {
         ip: req.ip,
         userAgent: req.headers['user-agent'],
       })
+
+      // Auto-evaluate the conflict rules now that a new reading exists. A low
+      // glucose reading, for instance, raises a hypoglycemia alert immediately —
+      // no manual "check conflicts" needed. A rule failure must never fail the
+      // vital write itself, so this is best-effort.
+      try {
+        await evaluateAndPersistAlerts({
+          orgId: user.orgId,
+          residentId,
+          actorUserId: user.id,
+          actorRole: user.role,
+          ip: req.ip,
+          userAgent: req.headers['user-agent'],
+        })
+      } catch (err) {
+        req.log.error({ err, residentId }, 'auto alert evaluation failed after vital write')
+      }
 
       return reply.status(201).send(toDTO(created))
     },

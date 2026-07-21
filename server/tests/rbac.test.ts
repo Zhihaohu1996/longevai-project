@@ -76,3 +76,53 @@ describe('least privilege — the rules that protect residents', () => {
     }
   })
 })
+
+describe('alerts — the cross-role backbone', () => {
+  it('every clinical role plus the CEO can READ alerts', () => {
+    for (const role of [
+      Role.CEO,
+      Role.GERONTOLOGIST,
+      Role.GERIATRICIAN,
+      Role.FAMILY_DOCTOR,
+      Role.PSYCHOLOGIST,
+      Role.PHYSIOTHERAPIST,
+      Role.NUTRITIONIST,
+      Role.NURSE,
+    ]) {
+      expect(can(role, 'alert:read')).toBe(true)
+    }
+  })
+
+  it('the kitchen and family/resident never see clinical alerts', () => {
+    for (const role of [Role.CHEF, Role.FAMILY, Role.RESIDENT]) {
+      expect(can(role, 'alert:read')).toBe(false)
+    }
+  })
+
+  it('nurses and the core clinicians can raise/acknowledge alerts', () => {
+    for (const role of [Role.NURSE, Role.GERONTOLOGIST, Role.GERIATRICIAN, Role.FAMILY_DOCTOR]) {
+      expect(can(role, 'alert:write')).toBe(true)
+    }
+  })
+
+  it('the CEO reads alerts but cannot write them (stays read-only)', () => {
+    expect(can(Role.CEO, 'alert:read')).toBe(true)
+    expect(can(Role.CEO, 'alert:write')).toBe(false)
+  })
+})
+
+describe('meal adherence', () => {
+  it('nursing and nutrition record intake', () => {
+    expect(can(Role.NURSE, 'meal:write')).toBe(true)
+    expect(can(Role.NUTRITIONIST, 'meal:write')).toBe(true)
+  })
+  it('the kitchen may READ intake (who is/ isn\'t eating) but not write it', () => {
+    expect(can(Role.CHEF, 'meal:read')).toBe(true)
+    expect(can(Role.CHEF, 'meal:write')).toBe(false)
+  })
+  it('non-writers cannot record intake', () => {
+    for (const role of [Role.CEO, Role.PSYCHOLOGIST, Role.FAMILY, Role.RESIDENT]) {
+      expect(can(role, 'meal:write')).toBe(false)
+    }
+  })
+})

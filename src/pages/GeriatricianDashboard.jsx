@@ -12,6 +12,8 @@ import {
     CalendarDays, UserCircle, Pencil, GraduationCap, Briefcase, Building2, Globe, Phone, Mail, Save, FileDown
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { flags } from '../lib/config'
+import AlertsPanel from '../components/AlertsPanel'
 
 
 
@@ -336,6 +338,10 @@ export default function GeriatricianDashboard() {
                         <KpiCard icon={Users2} label={t({ es: 'Aportes de Especialistas', en: 'Specialist Inputs' })} value={data.specialists.length + ' ' + t({ es: 'registrados', en: 'filed' })} sub={overdueSpecialists > 0 ? overdueSpecialists + ' ' + t({ es: 'atrasados', en: 'overdue' }) : t({ es: 'Todos al día', en: 'All current' })} subColor={overdueSpecialists > 0 ? 'text-amber-500' : 'text-emerald-500'} color="text-brand-accent" onClick={() => setActiveSection('specialists')} />
                         <KpiCard icon={Pill} label={t({ es: 'Medicamentos Activos', en: 'Active Medications' })} value={data.medications.length} color="text-blue-500" onClick={() => setActiveSection('medications')} />
                     </div>
+
+                    {/* Cross-role alerts (Week 2 A-4): conflicts raised by nursing or the
+                        rule engine surface here on the geriatrician's panel too. */}
+                    {flags.api.alerts && !flags.demoMode && <AlertsPanel />}
 
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                         <SectionCard title={t({ es: 'Vista de 4 Cuadrantes', en: '4-Quadrant Snapshot' })} icon={BarChart3}>

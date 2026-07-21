@@ -20,5 +20,6 @@ export const flags = {
   api: {
     residents: env.VITE_API_RESIDENTS !== 'false',
     vitals: env.VITE_API_VITALS !== 'false',
+    alerts: env.VITE_API_ALERTS !== 'false',
   },
 }

@@ -1,0 +1,116 @@
+/**
+ * Alert service — the shared "evaluate a resident and persist any new alerts"
+ * routine. Used both by the explicit evaluate endpoint AND automatically after a
+ * vital is recorded, so the two paths can never drift. Idempotent: an OPEN alert
+ * for the same (resident, rule) is never duplicated.
+ */
+import { AuditAction, AlertStatus, AlertArea, AlertSeverity, Prisma, type Role } from '@prisma/client'
+import { prisma } from '../../lib/prisma.js'
+import { appendAudit } from '../../lib/audit.js'
+import { buildResidentContext } from './context.js'
+import { evaluateRules } from './rules.js'
+import { renderAlertText } from './messages.js'
+
+export const ALERT_SELECT = {
+  id: true,
+  residentId: true,
+  ruleCode: true,
+  severity: true,
+  area: true,
+  status: true,
+  evidence: true,
+  createdAt: true,
+  acknowledgedAt: true,
+  resolvedAt: true,
+  resident: { select: { firstName: true, lastName: true } },
+} as const
+
+export type AlertRow = Prisma.AlertGetPayload<{ select: typeof ALERT_SELECT }>
+
+/** Persisted alert → API DTO, with bilingual text rendered from code + evidence. */
+export function toAlertDTO(a: AlertRow) {
+  const displayName = `${a.resident.firstName} ${a.resident.lastName}`
+  const evidence = (a.evidence ?? {}) as Record<string, unknown>
+  const { title, detail } = renderAlertText(a.ruleCode, evidence, displayName)
+  return {
+    id: a.id,
+    residentId: a.residentId,
+    residentName: displayName,
+    ruleCode: a.ruleCode,
+    severity: a.severity,
+    area: a.area,
+    status: a.status,
+    title,
+    detail,
+    evidence,
+    createdAt: a.createdAt,
+    acknowledgedAt: a.acknowledgedAt,
+    resolvedAt: a.resolvedAt,
+  }
+}
+
+export interface EvaluateActor {
+  orgId: string
+  residentId: string
+  actorUserId: string
+  actorRole: Role
+  ip?: string | undefined
+  userAgent?: string | undefined
+}
+
+/**
+ * Run the rule engine for one resident and persist the alerts that are new.
+ * Returns the rows created plus how many fires were skipped as duplicates.
+ */
+export async function evaluateAndPersistAlerts(
+  actor: EvaluateActor,
+): Promise<{ created: AlertRow[]; duplicatesSkipped: number }> {
+  const { orgId, residentId, actorUserId, actorRole, ip, userAgent } = actor
+  const ctx = await buildResidentContext(orgId, residentId)
+  const drafts = evaluateRules(ctx)
+
+  const created: AlertRow[] = []
+  let duplicatesSkipped = 0
+
+  for (const d of drafts) {
+    const dup = await prisma.alert.findFirst({
+      where: { orgId, residentId, ruleCode: d.ruleCode, status: AlertStatus.OPEN },
+      select: { id: true },
+    })
+    if (dup) {
+      duplicatesSkipped += 1
+      continue
+    }
+
+    const row = await prisma.alert.create({
+      data: {
+        orgId,
+        residentId,
+        ruleCode: d.ruleCode,
+        severity: d.severity as AlertSeverity,
+        area: d.area as AlertArea,
+        status: AlertStatus.OPEN,
+        evidence: d.evidence as Prisma.InputJsonValue,
+        createdById: actorUserId,
+      },
+      select: ALERT_SELECT,
+    })
+
+    await appendAudit({
+      orgId,
+      action: AuditAction.CREATE,
+      entityType: 'Alert',
+      entityId: row.id,
+      actorUserId,
+      actorRole,
+      // Codes only — never the resident's clinical values.
+      metadata: { residentId, ruleCode: d.ruleCode, severity: d.severity },
+      ip,
+      userAgent,
+    })
+
+    created.push(row)
+  }
+
+  return { created, duplicatesSkipped }
+}

@@ -16,6 +16,11 @@ import {
     Building2, Globe, Pencil, Save
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { flags } from '../lib/config'
+import { useResidents, useLatestVitals, useRecordVital } from '../data/nursing'
+import { useRecordMealAdherence } from '../data/meals'
+import AlertsPanel from '../components/AlertsPanel'
+import OverviewPanel from '../components/OverviewPanel'
 
 /* ================================================================
    REACTIVE LABEL MAPS (keys stay in logic; labels resolved at render)
@@ -325,6 +330,226 @@ function saveProfile(p) { localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringi
    MAIN COMPONENT
    ================================================================ */
 
+/* ================================================================
+   LIVE-DATA HELPERS (Increment B — Nursing wired to the real API)
+   ================================================================ */
+function LogStateCard({ variant, t }) {
+    const cfg = {
+        loading: { title: { es: 'Cargando residentes…', en: 'Loading residents…' }, sub: { es: 'Consultando la base de datos', en: 'Querying the database' } },
+        error: { title: { es: 'No se pudieron cargar los residentes', en: 'Could not load residents' }, sub: { es: 'Revise la conexión con el servidor e intente de nuevo', en: 'Check the server connection and try again' } },
+        empty: { title: { es: 'Sin residentes registrados', en: 'No residents yet' }, sub: { es: 'La base de datos no tiene residentes. Cuando se registren aparecerán aquí.', en: 'The database has no residents. Once they are added they will appear here.' } },
+    }[variant]
+    return (
+        <SectionCard title={t({ es: 'Bitácora por residente', en: 'Per-Resident Shift Log' })} icon={FileText}>
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+                {variant === 'loading'
+                    ? <div className="w-8 h-8 border-2 border-brand-primary/30 border-t-brand-primary rounded-full animate-spin mb-4" />
+                    : variant === 'error'
+                        ? <AlertTriangle className="w-8 h-8 text-red-500 mb-3" />
+                        : <Users className="w-8 h-8 text-brand-muted/50 mb-3" />}
+                <p className="text-sm font-semibold text-brand-dark">{t(cfg.title)}</p>
+                <p className="text-xs text-brand-muted mt-1 max-w-sm">{t(cfg.sub)}</p>
+            </div>
+        </SectionCard>
+    )
+}
+
+// Real latest vitals for the selected resident (read path). Replaces the mock
+// VITALS_DATA lookup when the residents feature flag is on.
+function LiveVitalsPanel({ residentId, t }) {
+    const { latest, isLoading } = useLatestVitals(residentId)
+    const has = Object.keys(latest).length > 0
+    const bpSys = latest.BP_SYSTOLIC?.value
+    const bpDia = latest.BP_DIASTOLIC?.value
+    const cards = [
+        { key: 'bp', label: { es: 'PA', en: 'BP' }, value: (bpSys != null && bpDia != null) ? `${bpSys}/${bpDia}` : '—', icon: Heart, unit: 'mmHg' },
+        { key: 'glucose', label: { es: 'Glucosa', en: 'Glucose' }, value: latest.GLUCOSE?.value ?? '—', icon: Droplets, unit: 'mg/dL' },
+        { key: 'spo2', label: { es: 'SpO2', en: 'SpO2' }, value: latest.SPO2?.value ?? '—', icon: Wind, unit: '%' },
+        { key: 'hr', label: { es: 'FC', en: 'HR' }, value: latest.HEART_RATE?.value ?? '—', icon: Activity, unit: 'bpm' },
+        { key: 'temp', label: { es: 'Temp', en: 'Temp' }, value: latest.TEMPERATURE?.value ?? '—', icon: Thermometer, unit: '°C' },
+    ]
+    if (isLoading) {
+        return <p className="text-[11px] text-brand-muted mb-4">{t({ es: 'Cargando signos vitales…', en: 'Loading vitals…' })}</p>
+    }
+    if (!has) {
+        return (
+            <div className="mb-4 p-3 rounded-xl bg-white/40 border border-white/60 text-center">
+                <p className="text-[11px] text-brand-muted">{t({ es: 'Sin signos vitales registrados para este residente', en: 'No vitals recorded for this resident' })}</p>
+            </div>
+        )
+    }
+    return (
+        <div className="mb-4">
+            <p className="text-[10px] font-semibold text-brand-muted uppercase tracking-wider mb-2">{t({ es: 'Últimos signos vitales (datos reales)', en: 'Latest Vitals (live data)' })}</p>
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                {cards.map(v => {
+                    const Icon = v.icon
+                    return (
+                        <div key={v.key} className="p-2.5 rounded-xl border border-brand-primary/15 bg-brand-primary/5 text-center">
+                            <Icon className="w-3.5 h-3.5 mx-auto mb-1 text-brand-primary" />
+                            <p className="text-[9px] font-semibold text-brand-muted uppercase">{t(v.label)}</p>
+                            <p className="text-sm font-bold text-brand-dark">{v.value}</p>
+                            <p className="text-[9px] text-brand-muted">{v.unit}</p>
+                        </div>
+                    )
+                })}
+            </div>
+        </div>
+    )
+}
+
+// Single-value vital types a nurse records via the quick recorder. BP is split
+// into systolic/diastolic so each is a plain numeric reading (matches the API).
+const VITAL_OPTIONS = [
+    { type: 'GLUCOSE', unit: 'mg/dL', label: { es: 'Glucosa', en: 'Glucose' } },
+    { type: 'HEART_RATE', unit: 'bpm', label: { es: 'FC', en: 'HR' } },
+    { type: 'SPO2', unit: '%', label: { es: 'SpO2', en: 'SpO2' } },
+    { type: 'TEMPERATURE', unit: '°C', label: { es: 'Temp', en: 'Temp' } },
+    { type: 'BP_SYSTOLIC', unit: 'mmHg', label: { es: 'PA sistólica', en: 'BP systolic' } },
+    { type: 'BP_DIASTOLIC', unit: 'mmHg', label: { es: 'PA diastólica', en: 'BP diastolic' } },
+    { type: 'WEIGHT', unit: 'kg', label: { es: 'Peso', en: 'Weight' } },
+]
+
+// Record a structured vital -> API -> DB (the WRITE path). The nurse's core
+// action. On success the LiveVitalsPanel above refreshes via query invalidation.
+function QuickVitalRecorder({ residentId, t }) {
+    const [type, setType] = useState('GLUCOSE')
+    const [value, setValue] = useState('')
+    const [err, setErr] = useState('')
+    const record = useRecordVital(residentId)
+    const opt = VITAL_OPTIONS.find(o => o.type === type)
+
+    const submit = () => {
+        setErr('')
+        const num = Number(value)
+        if (value === '' || Number.isNaN(num)) {
+            setErr(t({ es: 'Ingrese un valor numérico', en: 'Enter a numeric value' }))
+            return
+        }
+        record.mutate({ type, value: num, unit: opt.unit }, {
+            onSuccess: () => setValue(''),
+            onError: (e) => setErr(e?.status === 422
+                ? t({ es: 'Valor no válido', en: 'Invalid value' })
+                : t({ es: 'No se pudo registrar', en: 'Could not record' })),
+        })
+    }
+
+    return (
+        <div className="glass-panel p-3 mb-4">
+            <p className="flex items-center gap-1.5 text-[10px] font-semibold text-brand-muted uppercase tracking-wider mb-2">
+                <Plus className="w-3 h-3" /> {t({ es: 'Registrar signo vital', en: 'Record a vital' })}
+            </p>
+            <div className="flex items-end gap-2 flex-wrap">
+                <div className="relative">
+                    <select
+                        value={type}
+                        onChange={e => { setType(e.target.value); setErr('') }}
+                        className="appearance-none glass-input px-3 py-1.5 pr-7 text-xs font-medium text-brand-dark focus:outline-none"
+                    >
+                        {VITAL_OPTIONS.map(o => <option key={o.type} value={o.type}>{t(o.label)}</option>)}
+                    </select>
+                    <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-brand-muted pointer-events-none" />
+                </div>
+                <input
+                    type="number"
+                    value={value}
+                    onChange={e => { setValue(e.target.value); setErr('') }}
+                    placeholder={opt.unit}
+                    className="glass-input px-3 py-1.5 text-xs w-24 text-brand-dark placeholder-brand-muted/50 focus:outline-none"
+                />
+                <span className="text-[11px] text-brand-muted pb-1.5">{opt.unit}</span>
+                <button
+                    onClick={submit}
+                    disabled={record.isPending}
+                    className="btn-primary flex items-center gap-1.5 px-4 py-1.5 text-xs disabled:opacity-60"
+                >
+                    <Send className="w-3 h-3" /> {record.isPending ? t({ es: 'Guardando…', en: 'Saving…' }) : t({ es: 'Registrar', en: 'Record' })}
+                </button>
+                {record.isSuccess && !err && (
+                    <span className="text-[11px] font-medium text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> {t({ es: 'Registrado', en: 'Recorded' })}</span>
+                )}
+                {err && (
+                    <span className="text-[11px] font-medium text-red-600 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> {err}</span>
+                )}
+            </div>
+        </div>
+    )
+}
+
+// Meal-intake options a nurse records. Percentage of the served meal eaten.
+const MEAL_TYPE_OPTIONS = [
+    { type: 'BREAKFAST', label: { es: 'Desayuno', en: 'Breakfast' } },
+    { type: 'LUNCH', label: { es: 'Comida', en: 'Lunch' } },
+    { type: 'DINNER', label: { es: 'Cena', en: 'Dinner' } },
+    { type: 'SNACK', label: { es: 'Colación', en: 'Snack' } },
+]
+
+// Record meal intake -> API -> DB, which auto-evaluates the conflict rules
+// (low intake is half of the flagship metformin conflict). On success the
+// AlertsPanel refreshes via query invalidation.
+function QuickMealRecorder({ residentId, t }) {
+    const [mealType, setMealType] = useState('LUNCH')
+    const [percent, setPercent] = useState('')
+    const [err, setErr] = useState('')
+    const record = useRecordMealAdherence(residentId)
+
+    const submit = () => {
+        setErr('')
+        const num = Number(percent)
+        if (percent === '' || Number.isNaN(num) || num < 0 || num > 100) {
+            setErr(t({ es: 'Ingrese 0–100', en: 'Enter 0–100' }))
+            return
+        }
+        record.mutate({ mealType, percent: Math.round(num) }, {
+            onSuccess: () => setPercent(''),
+            onError: () => setErr(t({ es: 'No se pudo registrar', en: 'Could not record' })),
+        })
+    }
+
+    return (
+        <div className="glass-panel p-3 mb-4">
+            <p className="flex items-center gap-1.5 text-[10px] font-semibold text-brand-muted uppercase tracking-wider mb-2">
+                <Plus className="w-3 h-3" /> {t({ es: 'Registrar ingesta de comida', en: 'Record meal intake' })}
+            </p>
+            <div className="flex items-end gap-2 flex-wrap">
+                <div className="relative">
+                    <select
+                        value={mealType}
+                        onChange={e => { setMealType(e.target.value); setErr('') }}
+                        className="appearance-none glass-input px-3 py-1.5 pr-7 text-xs font-medium text-brand-dark focus:outline-none"
+                    >
+                        {MEAL_TYPE_OPTIONS.map(o => <option key={o.type} value={o.type}>{t(o.label)}</option>)}
+                    </select>
+                    <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-brand-muted pointer-events-none" />
+                </div>
+                <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={percent}
+                    onChange={e => { setPercent(e.target.value); setErr('') }}
+                    placeholder="%"
+                    className="glass-input px-3 py-1.5 text-xs w-24 text-brand-dark placeholder-brand-muted/50 focus:outline-none"
+                />
+                <span className="text-[11px] text-brand-muted pb-1.5">% {t({ es: 'consumido', en: 'eaten' })}</span>
+                <button
+                    onClick={submit}
+                    disabled={record.isPending}
+                    className="btn-primary flex items-center gap-1.5 px-4 py-1.5 text-xs disabled:opacity-60"
+                >
+                    <Send className="w-3 h-3" /> {record.isPending ? t({ es: 'Guardando…', en: 'Saving…' }) : t({ es: 'Registrar', en: 'Record' })}
+                </button>
+                {record.isSuccess && !err && (
+                    <span className="text-[11px] font-medium text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> {t({ es: 'Registrado', en: 'Recorded' })}</span>
+                )}
+                {err && (
+                    <span className="text-[11px] font-medium text-red-600 flex items-center gap-1"><AlertTriangle className="w-3 h-3" /> {err}</span>
+                )}
+            </div>
+        </div>
+    )
+}
+
 export default function NursingDashboard() {
   const { t, lang } = useLanguage()
     const [activeSection, setActiveSection] = useState('briefing')
@@ -345,16 +570,35 @@ export default function NursingDashboard() {
         localStorage.setItem('nursing_briefing_checks', JSON.stringify(next))
     }
 
+    /* Residents source: real API (behind the feature flag) or frozen mock.
+       When live, the dropdown/completion/vitals below derive from the DB, so
+       "Elena Rodriguez rm101" (mock) becomes the real "Elena Morales rm12" and
+       the drift across dashboards disappears. */
+    const useLiveResidents = flags.api.residents && !flags.demoMode
+    const { residents: liveResidents, isLoading: residentsLoading, isError: residentsError } = useResidents()
+    const residents = useLiveResidents ? liveResidents : ALL_RESIDENTS
+
+    /* Live cross-role alerts (Week 2 A-4). Only mounted when the alerts API is
+       on; the nurse can also trigger a conflict sweep across the live roster. */
+    const showAlerts = flags.api.alerts && !flags.demoMode
+    const liveResidentIds = useLiveResidents ? liveResidents.map(r => r.id) : []
+
     /* Shift log -- localStorage persisted */
     const [shiftLogs, setShiftLogs] = useState(() => {
         try { return JSON.parse(localStorage.getItem('nursing_shift_logs') || '{}') } catch { return {} }
     })
-    const [logResident, setLogResident] = useState(ALL_RESIDENTS[0])
+    const [logResident, setLogResident] = useState(useLiveResidents ? null : ALL_RESIDENTS[0])
+    // Derived selection (no effect, per React "you might not need an effect"):
+    // use the picked resident if it still exists in the current list, else fall
+    // back to the first. Survives a DB wipe/reseed changing the resident set.
+    const activeResident = (logResident && residents.some(r => String(r.id) === String(logResident.id)))
+        ? logResident
+        : (residents[0] ?? null)
     const [logStatus, setLogStatus] = useState('stable')
     const [logFields, setLogFields] = useState({ vitals: '', medications: '', observations: '', mood: '' })
     const [logSaved, setLogSaved] = useState(false)
     const saveShiftLog = () => {
-        const key = logResident.id + ':' + shift.id
+        const key = activeResident.id + ':' + shift.id
         const next = { ...shiftLogs, [key]: { ...logFields, status: logStatus, timestamp: new Date().toLocaleString() } }
         setShiftLogs(next)
         localStorage.setItem('nursing_shift_logs', JSON.stringify(next))
@@ -494,6 +738,8 @@ export default function NursingDashboard() {
             {/* ── SECTION: SHIFT BRIEFING ── */}
             {activeSection === 'briefing' && (
                 <div className="space-y-6">
+                    {showAlerts && <OverviewPanel />}
+                    {showAlerts && <AlertsPanel residentIds={liveResidentIds} />}
                     <SectionCard title={t({ es: 'Lista de verificación del briefing', en: 'Shift Briefing Checklist' })} icon={Clipboard} subtitle={t({ es: `${briefingDone}/${briefingTotal} elementos revisados -- ${briefingPct}% completado`, en: `${briefingDone}/${briefingTotal} items reviewed -- ${briefingPct}% complete` })}
                         headerRight={<span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${briefingPct === 100 ? 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20' : briefingPct >= 50 ? 'bg-amber-500/10 text-amber-700 border-amber-500/20' : 'bg-red-500/10 text-red-700 border-red-500/20'}`}>{briefingPct === 100 ? t({ es: 'Completo', en: 'Complete' }) : t({ es: 'En progreso', en: 'In progress' })}</span>}>
                         {['overnight', 'priority', 'staff', 'task'].map(cat => {
@@ -561,6 +807,16 @@ export default function NursingDashboard() {
             {/* ── SECTION: SHIFT LOG ── */}
             {activeSection === 'log' && (
                 <div className="space-y-6">
+                    {useLiveResidents && residentsLoading ? (
+                        <LogStateCard variant="loading" t={t} />
+                    ) : useLiveResidents && residentsError ? (
+                        <LogStateCard variant="error" t={t} />
+                    ) : residents.length === 0 ? (
+                        <LogStateCard variant="empty" t={t} />
+                    ) : !activeResident ? (
+                        <LogStateCard variant="loading" t={t} />
+                    ) : (
+                      <>
                     <SectionCard title={t({ es: 'Bitácora por residente', en: 'Per-Resident Shift Log' })} icon={FileText} subtitle={t({ es: 'Registro estructurado de signos vitales con indicadores de rango', en: 'Structured vitals entry with range indicators' })}>
                         {/* Resident selector */}
                         <div className="glass-panel p-3 mb-4 flex items-center gap-3 flex-wrap">
@@ -568,18 +824,18 @@ export default function NursingDashboard() {
                             <span className="text-xs font-semibold text-brand-dark">{t({ es: 'Residente:', en: 'Resident:' })}</span>
                             <div className="relative">
                                 <select
-                                    value={logResident.id}
-                                    onChange={e => { setLogResident(ALL_RESIDENTS.find(r => r.id === Number(e.target.value))); setLogFields({ vitals: '', medications: '', observations: '', mood: '' }); setLogStatus('stable') }}
+                                    value={activeResident.id}
+                                    onChange={e => { setLogResident(residents.find(r => String(r.id) === e.target.value)); setLogFields({ vitals: '', medications: '', observations: '', mood: '' }); setLogStatus('stable') }}
                                     className="appearance-none glass-input px-3 py-1.5 pr-7 text-xs font-medium text-brand-dark focus:outline-none"
                                 >
-                                    {ALL_RESIDENTS.map(r => (
+                                    {residents.map(r => (
                                         <option key={r.id} value={r.id}>{r.name} ({t({ es: 'Hab.', en: 'Rm' })} {r.room})</option>
                                     ))}
                                 </select>
                                 <ChevronDown className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-brand-muted pointer-events-none" />
                             </div>
                             <div className="ml-auto flex items-center gap-2">
-                                {shiftLogs[logResident.id + ':' + shift.id] && (
+                                {shiftLogs[activeResident.id + ':' + shift.id] && (
                                     <span className="text-[10px] font-semibold text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3 h-3" /> {t({ es: 'Registrado', en: 'Logged' })}</span>
                                 )}
                                 <select
@@ -594,18 +850,20 @@ export default function NursingDashboard() {
                             </div>
                         </div>
 
-                        {/* Current vitals display */}
-                        {VITALS_DATA[logResident.id] && (
+                        {/* Current vitals display — real data when the flag is on */}
+                        {useLiveResidents ? (
+                            <LiveVitalsPanel residentId={activeResident.id} t={t} />
+                        ) : VITALS_DATA[activeResident.id] && (
                             <div className="mb-4">
                                 <p className="text-[10px] font-semibold text-brand-muted uppercase tracking-wider mb-2">{t({ es: 'Últimos signos vitales (clic para detalle)', en: 'Latest Vitals (click for detail)' })}</p>
                                 <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                                     {[
-                                        { key: 'bp', label: { es: 'PA', en: 'BP' }, value: VITALS_DATA[logResident.id].bp, icon: Heart, unit: 'mmHg', status: VITALS_DATA[logResident.id].bpTrend },
-                                        { key: 'glucose', label: { es: 'Glucosa', en: 'Glucose' }, value: VITALS_DATA[logResident.id].glucose, icon: Droplets, unit: 'mg/dL', status: vitalStatus('glucose', VITALS_DATA[logResident.id].glucose) },
-                                        { key: 'temp', label: { es: 'Temp', en: 'Temp' }, value: VITALS_DATA[logResident.id].temp, icon: Thermometer, unit: 'C', status: vitalStatus('temp', VITALS_DATA[logResident.id].temp) },
-                                        { key: 'spo2', label: { es: 'SpO2', en: 'SpO2' }, value: VITALS_DATA[logResident.id].spo2, icon: Wind, unit: '%', status: vitalStatus('spo2', VITALS_DATA[logResident.id].spo2) },
-                                        { key: 'hr', label: { es: 'FC', en: 'HR' }, value: VITALS_DATA[logResident.id].hr, icon: Activity, unit: 'bpm', status: vitalStatus('hr', VITALS_DATA[logResident.id].hr) },
-                                        { key: 'pain', label: { es: 'Dolor', en: 'Pain' }, value: VITALS_DATA[logResident.id].pain, icon: CircleAlert, unit: '/10', status: vitalStatus('pain', VITALS_DATA[logResident.id].pain) },
+                                        { key: 'bp', label: { es: 'PA', en: 'BP' }, value: VITALS_DATA[activeResident.id].bp, icon: Heart, unit: 'mmHg', status: VITALS_DATA[activeResident.id].bpTrend },
+                                        { key: 'glucose', label: { es: 'Glucosa', en: 'Glucose' }, value: VITALS_DATA[activeResident.id].glucose, icon: Droplets, unit: 'mg/dL', status: vitalStatus('glucose', VITALS_DATA[activeResident.id].glucose) },
+                                        { key: 'temp', label: { es: 'Temp', en: 'Temp' }, value: VITALS_DATA[activeResident.id].temp, icon: Thermometer, unit: 'C', status: vitalStatus('temp', VITALS_DATA[activeResident.id].temp) },
+                                        { key: 'spo2', label: { es: 'SpO2', en: 'SpO2' }, value: VITALS_DATA[activeResident.id].spo2, icon: Wind, unit: '%', status: vitalStatus('spo2', VITALS_DATA[activeResident.id].spo2) },
+                                        { key: 'hr', label: { es: 'FC', en: 'HR' }, value: VITALS_DATA[activeResident.id].hr, icon: Activity, unit: 'bpm', status: vitalStatus('hr', VITALS_DATA[activeResident.id].hr) },
+                                        { key: 'pain', label: { es: 'Dolor', en: 'Pain' }, value: VITALS_DATA[activeResident.id].pain, icon: CircleAlert, unit: '/10', status: vitalStatus('pain', VITALS_DATA[activeResident.id].pain) },
                                     ].map(v => {
                                         const Icon = v.icon
                                         const colors = { normal: 'border-emerald-500/20 bg-emerald-500/10', warning: 'border-amber-500/20 bg-amber-500/10', critical: 'border-red-500/20 bg-red-500/10', stable: 'border-emerald-500/20 bg-emerald-500/10', up: 'border-amber-500/20 bg-amber-500/10', down: 'border-sky-500/20 bg-sky-500/10' }
@@ -613,7 +871,7 @@ export default function NursingDashboard() {
                                         return (
                                             <div
                                                 key={v.key}
-                                                onClick={() => setSelectedVitalsResident(logResident)}
+                                                onClick={() => setSelectedVitalsResident(activeResident)}
                                                 className={`p-2.5 rounded-xl border text-center cursor-pointer hover:shadow-sm transition-all ${colors[v.status] || colors.normal}`}
                                             >
                                                 <Icon className={`w-3.5 h-3.5 mx-auto mb-1 ${textColors[v.status] || textColors.normal}`} />
@@ -624,19 +882,26 @@ export default function NursingDashboard() {
                                         )
                                     })}
                                 </div>
-                                {VITALS_DATA[logResident.id].notes && (
+                                {VITALS_DATA[activeResident.id].notes && (
                                     <p className="text-[11px] text-brand-muted mt-2 p-2 bg-white/40 rounded-xl border border-white/60">
-                                        <Info className="w-3 h-3 inline mr-1 text-brand-muted" />{t(VITALS_DATA[logResident.id].notes)}
+                                        <Info className="w-3 h-3 inline mr-1 text-brand-muted" />{t(VITALS_DATA[activeResident.id].notes)}
                                     </p>
                                 )}
                             </div>
                         )}
 
+                        {/* Record a vital (write path) — live data only */}
+                        {useLiveResidents && <QuickVitalRecorder residentId={activeResident.id} t={t} />}
+
+                        {/* Record meal intake (write path) — live data only. Both feed the
+                            conflict engine, which auto-evaluates after each write. */}
+                        {useLiveResidents && <QuickMealRecorder residentId={activeResident.id} t={t} />}
+
                         {/* Previous shift log if exists */}
-                        {shiftLogs[logResident.id + ':' + shift.id] && (
+                        {shiftLogs[activeResident.id + ':' + shift.id] && (
                             <div className="p-3 rounded-xl bg-brand-primary/5 border border-brand-primary/10 mb-4">
                                 <p className="text-[10px] font-semibold text-brand-primary uppercase mb-1">{t({ es: 'Registrado previamente en este turno', en: 'Previously Logged This Shift' })}</p>
-                                <p className="text-[10px] text-brand-muted">{t({ es: 'Registrado el', en: 'Logged at' })} {shiftLogs[logResident.id + ':' + shift.id].timestamp}</p>
+                                <p className="text-[10px] text-brand-muted">{t({ es: 'Registrado el', en: 'Logged at' })} {shiftLogs[activeResident.id + ':' + shift.id].timestamp}</p>
                             </div>
                         )}
 
@@ -678,9 +943,9 @@ export default function NursingDashboard() {
                     </SectionCard>
 
                     {/* Log completion tracker */}
-                    <SectionCard title={t({ es: 'Avance de la bitácora de turno', en: 'Shift Log Completion' })} icon={ClipboardCheck} subtitle={t({ es: `${logsCompleted}/${ALL_RESIDENTS.length} residentes registrados en este turno`, en: `${logsCompleted}/${ALL_RESIDENTS.length} residents logged this shift` })}>
+                    <SectionCard title={t({ es: 'Avance de la bitácora de turno', en: 'Shift Log Completion' })} icon={ClipboardCheck} subtitle={t({ es: `${residents.filter(r => shiftLogs[r.id + ':' + shift.id]).length}/${residents.length} residentes registrados en este turno`, en: `${residents.filter(r => shiftLogs[r.id + ':' + shift.id]).length}/${residents.length} residents logged this shift` })}>
                         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-                            {ALL_RESIDENTS.map(r => {
+                            {residents.map(r => {
                                 const logged = !!shiftLogs[r.id + ':' + shift.id]
                                 return (
                                     <div key={r.id} className={`p-2.5 rounded-xl border text-center ${logged ? 'border-emerald-500/20 bg-emerald-500/10' : 'border-white/60 bg-white/40'}`}>
@@ -692,6 +957,8 @@ export default function NursingDashboard() {
                             })}
                         </div>
                     </SectionCard>
+                      </>
+                    )}
                 </div>
             )}
 

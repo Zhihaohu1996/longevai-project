@@ -9,7 +9,7 @@
  */
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType } from '@prisma/client'
+import { PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType, MealType } from '@prisma/client'
 import { hashPassword } from '../src/modules/auth/password.js'
 
 // Load .env when run directly (`npm run db:seed`). A no-op when the caller
@@ -155,6 +155,62 @@ async function main(): Promise<void> {
     }
     await prisma.vitalSign.createMany({ data: rows })
     console.log(`  ${rows.length} vital sign readings`)
+  }
+
+  // --- Care coordination inputs (Week 2): medications + meal adherence ------
+  // Miguel (createdResidents[2], RED) is deliberately set up to TRIGGER the
+  // flagship conflict rule: metformin 850mg + sustained low meal intake ->
+  // hypoglycemia-risk alert. The other two eat well and aren't on metformin, so
+  // the rule stays specific (fires for Miguel only). Values are deterministic —
+  // a wipe+reseed reproduces the exact same alert.
+  const miguelId = createdResidents[2]!
+
+  const existingMeds = await prisma.medication.count()
+  if (existingMeds === 0) {
+    await prisma.medication.create({
+      data: {
+        orgId: org.id,
+        residentId: miguelId,
+        code: 'METFORMIN',
+        name: 'Metformina 850 mg',
+        doseMg: 850,
+        frequencyPerDay: 2,
+        route: 'oral',
+        startedAt: new Date('2025-10-01'),
+        isActive: true,
+      },
+    })
+    console.log('  1 medication (Miguel: metformin 850mg)')
+  }
+
+  const existingMeals = await prisma.mealAdherence.count()
+  if (existingMeals === 0) {
+    const mealTypes: MealType[] = [MealType.BREAKFAST, MealType.LUNCH, MealType.DINNER]
+    const mealRows: Array<{
+      orgId: string
+      residentId: string
+      date: Date
+      mealType: MealType
+      percent: number
+      recordedById: string
+    }> = []
+
+    for (const residentId of createdResidents) {
+      // Miguel eats poorly (~47% avg -> CRITICAL); the others eat well (~90%).
+      const base = residentId === miguelId ? 42 : 85
+      for (let day = 5; day >= 0; day--) {
+        const d = new Date()
+        d.setUTCDate(d.getUTCDate() - day)
+        const dateOnly = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+        mealTypes.forEach((mealType, i) => {
+          // Deterministic wobble (no Math.random) so reseeds are identical.
+          const percent = base + ((day + i) % 3) * 5
+          mealRows.push({ orgId: org.id, residentId, date: dateOnly, mealType, percent, recordedById: nurseId })
+        })
+      }
+    }
+    await prisma.mealAdherence.createMany({ data: mealRows })
+    console.log(`  ${mealRows.length} meal-adherence records`)
   }
 
   // --- Family access: Jane sees ONLY Elena ---------------------------------

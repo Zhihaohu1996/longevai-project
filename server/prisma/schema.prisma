@@ -85,6 +85,37 @@ enum AuditAction {
   EXPORT
 }
 
+// Care-coordination alerts (Week 2). Member names mirror the union types in
+// src/modules/alerts/clinical-context.ts 1:1 — the rule engine emits these codes.
+enum AlertSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+enum AlertArea {
+  CLINICAL
+  MEDICATION
+  NUTRITION
+  PSYCH
+  PHYSIO
+  OPERATIONS
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+  DISMISSED
+}
+
+enum MealType {
+  BREAKFAST
+  LUNCH
+  DINNER
+  SNACK
+}
+
 // ---------------------------------------------------------------------------
 // Tenancy & identity
 // ---------------------------------------------------------------------------
@@ -195,10 +226,13 @@ model Resident {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  org        Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
-  vitals     VitalSign[]
-  consents   Consent[]
-  accessList ResidentAccess[]
+  org           Organization     @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  vitals        VitalSign[]
+  consents      Consent[]
+  accessList    ResidentAccess[]
+  medications   Medication[]
+  mealAdherence MealAdherence[]
+  alerts        Alert[]
 
   @@index([orgId, riskLevel])
   @@index([orgId, isSynthetic])
@@ -246,6 +280,86 @@ model Consent {
 
   @@index([residentId, type])
   @@map("consents")
+}
+
+// ---------------------------------------------------------------------------
+// Care coordination (Week 2) — inputs to the conflict-detection rule engine
+// (Medication, MealAdherence) and its output (Alert). The engine itself is in
+// src/modules/alerts/rules.ts and stays pure; the API maps these rows into a
+// ResidentClinicalContext at the boundary.
+// ---------------------------------------------------------------------------
+
+// An active (or historical) prescription. `code` is the canonical uppercase
+// drug identifier the rules match on (e.g. 'METFORMIN'); `name` is free text.
+model Medication {
+  id              String    @id @default(cuid())
+  orgId           String
+  residentId      String
+  code            String    @db.VarChar(64)
+  name            String    @db.VarChar(160)
+  doseMg          Decimal   @db.Decimal(10, 2) // mg per administration
+  frequencyPerDay Int
+  route           String?   @db.VarChar(40)
+  prescribedById  String?
+  startedAt       DateTime  @db.Date
+  endedAt         DateTime? @db.Date
+  isActive        Boolean   @default(true)
+  note            String?   @db.VarChar(255)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@index([residentId, isActive])
+  @@index([orgId, code])
+  @@map("medications")
+}
+
+// How much of a served meal the resident actually ate, as a percentage (0..100).
+// One row per (resident, date, mealType). Feeds the low-intake side of the rule.
+model MealAdherence {
+  id           String   @id @default(cuid())
+  orgId        String
+  residentId   String
+  date         DateTime @db.Date
+  mealType     MealType
+  percent      Int // 0..100, validated in the app layer
+  recordedById String?
+  note         String?  @db.VarChar(255)
+  createdAt    DateTime @default(now())
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@unique([residentId, date, mealType])
+  @@index([residentId, date])
+  @@map("meal_adherence")
+}
+
+// A conflict the rule engine flagged for human review — the cross-role backbone
+// (a nurse-visible alert also surfaces on the geriatrician's and CEO's panels).
+// We store the rule CODE + structured `evidence` (the numbers behind it), NOT a
+// rendered display string; bilingual text is composed from the code at the edge.
+model Alert {
+  id               String        @id @default(cuid())
+  orgId            String
+  residentId       String
+  ruleCode         String        @db.VarChar(80)
+  severity         AlertSeverity
+  area             AlertArea
+  status           AlertStatus   @default(OPEN)
+  evidence         Json?
+  createdById      String? // null when raised by the automated engine
+  acknowledgedById String?
+  acknowledgedAt   DateTime?
+  resolvedAt       DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, status, severity])
+  @@index([residentId, status])
+  @@map("alerts")
 }
 
 // ---------------------------------------------------------------------------

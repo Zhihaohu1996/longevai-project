@@ -11,6 +11,9 @@ import { healthRoutes } from './modules/health/health.routes.js'
 import { authRoutes } from './modules/auth/auth.routes.js'
 import { residentRoutes } from './modules/residents/residents.routes.js'
 import { vitalRoutes } from './modules/vitals/vitals.routes.js'
+import { alertRoutes } from './modules/alerts/alerts.routes.js'
+import { mealRoutes } from './modules/meals/meals.routes.js'
+import { overviewRoutes } from './modules/overview/overview.routes.js'
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 
@@ -79,6 +82,9 @@ export async function buildApp(): Promise<FastifyInstance> {
       // Domain routes (all enforce requireAuth + permission + org/resident scope).
       await v1.register(residentRoutes)
       await v1.register(vitalRoutes)
+      await v1.register(alertRoutes)
+      await v1.register(mealRoutes)
+      await v1.register(overviewRoutes)
     },
     { prefix: '/api/v1' },
   )
