@@ -6,12 +6,11 @@ import { appendAudit } from '../../lib/audit.js'
 import { unauthorized } from '../../lib/errors.js'
 import { env, isProd } from '../../config/env.js'
 import { hashPassword, verifyPassword } from './password.js'
-import { sendMail } from '../../lib/mailer/index.js'
+import { sendPasswordLink } from './reset-mail.js'
 import {
   signAccessToken,
   generateRefreshToken,
   hashRefreshToken,
-  signResetToken,
   verifyResetToken,
   resetTokenMatchesPassword,
   ttlToMs,
@@ -236,23 +235,8 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       const ip = req.ip
       const userAgent = req.headers['user-agent']
       void (async () => {
-        // Bound to the current password hash: single-use by construction.
-        const token = await signResetToken(user.id, user.passwordHash)
-        // Link base comes ONLY from validated env — never from request headers.
-        const link = `${env.APP_BASE_URL}/reset-password?token=${token}`
-        const es = user.language === 'ES'
-        await sendMail(
-          user.orgId,
-          {
-            to: user.email,
-            subject: es ? 'Restablecer su contraseña — LongevAi' : 'Reset your password — LongevAi',
-            text: es
-              ? `Hola ${user.fullName},\n\nRecibimos una solicitud para restablecer su contraseña. Abra el siguiente enlace (válido por 30 minutos):\n\n${link}\n\nSi usted no lo solicitó, ignore este correo; su contraseña no cambiará.\n\n— Equipo LongevAi`
-              : `Hi ${user.fullName},\n\nWe received a request to reset your password. Open the link below (valid for 30 minutes):\n\n${link}\n\nIf you didn't request this, ignore this email; your password won't change.\n\n— LongevAi Team`,
-            meta: { kind: 'password-reset', userId: user.id },
-          },
-          null,
-        )
+        // Single-use link (token bound to the current hash); base from env only.
+        await sendPasswordLink(user, 'reset')
         await appendAudit({
           orgId: user.orgId,
           action: AuditAction.UPDATE,

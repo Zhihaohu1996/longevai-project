@@ -63,11 +63,14 @@ describe('least privilege — the rules that protect residents', () => {
     expect(can(Role.NURSE, 'vitals:read')).toBe(true)
   })
 
-  it('only OWNER may create staff accounts', () => {
+  it('only OWNER may create/manage or even list user accounts', () => {
     for (const role of Object.values(Role)) {
       if (role === Role.OWNER) continue
       expect(can(role, 'user:write')).toBe(false)
+      expect(can(role, 'user:read')).toBe(false)
     }
+    expect(can(Role.OWNER, 'user:write')).toBe(true)
+    expect(can(Role.OWNER, 'user:read')).toBe(true)
   })
 
   it('no non-privileged role can read the audit log', () => {

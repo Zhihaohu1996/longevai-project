@@ -23,6 +23,7 @@ import DummyDashboard from './pages/DummyDashboard'
 import ResidentReport from './pages/ResidentReport'
 import ResetPassword from './pages/ResetPassword'
 import AuditLog from './pages/AuditLog'
+import AdminUsers from './pages/AdminUsers'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -99,6 +100,7 @@ export default function App() {
               {/* Printable resident report — any authed staff with resident access. */}
               <Route path="/report/:residentId" element={<ProtectedRoute><ResidentReport /></ProtectedRoute>} />
               <Route path="/audit" element={<ProtectedRoute><AuditLog /></ProtectedRoute>} />
+              <Route path="/admin/users" element={<ProtectedRoute><AdminUsers /></ProtectedRoute>} />
               <Route path="/dashboard/:dashboardId" element={<GuardedDummy />} />
               <Route path="*" element={<Navigate to="/login" replace />} />
             </Routes>

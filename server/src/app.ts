@@ -9,6 +9,7 @@ import { errorHandler } from './lib/errors.js'
 import { forbidden } from './lib/errors.js'
 import { healthRoutes } from './modules/health/health.routes.js'
 import { authRoutes } from './modules/auth/auth.routes.js'
+import { userRoutes } from './modules/users/users.routes.js'
 import { residentRoutes } from './modules/residents/residents.routes.js'
 import { vitalRoutes } from './modules/vitals/vitals.routes.js'
 import { alertRoutes } from './modules/alerts/alerts.routes.js'
@@ -89,6 +90,7 @@ export async function buildApp(): Promise<FastifyInstance> {
         await scoped.register(authRoutes)
       })
       // Domain routes (all enforce requireAuth + permission + org/resident scope).
+      await v1.register(userRoutes)
       await v1.register(residentRoutes)
       await v1.register(vitalRoutes)
       await v1.register(alertRoutes)
