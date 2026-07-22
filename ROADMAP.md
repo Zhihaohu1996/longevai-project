@@ -1,25 +1,29 @@
 # LongevAi — Plan de acción a producción
 
-> Estado: **frontend ~100% completo** (11 paneles + hub, todas las secciones renderizan UI real).
-> **Backend: 0%.** Este documento es el plan para pasar de *demo de alta fidelidad* a *producto operable*.
+> Estado (re-baseline **2026-07-22**): **frontend ~100% como prototipo** y **backend REAL en
+> construcción** — ~35 endpoints Fastify+Prisma sobre MariaDB con auth/RBAC reales, motor de
+> conflictos determinista, copilot con datos vivos, SSE, auditoría hash-chained y outbox de
+> correo (todo local, rama `feat/phase1-backend`, sin push). Ver la tabla
+> **[Estado por Fase](#estado-por-fase--dod-2026-07-22)** para el DoD real de cada fase.
+> Este documento sigue siendo el plan para llegar a *producto operable*.
 > Complementa a [DESIGN.md](DESIGN.md) (identidad visual) y [README.md](README.md).
 
 ---
 
-## 1. Estado actual (línea base)
+## 1. Estado actual (línea base — actualizada 2026-07-22)
 
 | Capa | Estado | Nota |
 |---|---|---|
-| Frontend (UI) | ✅ ~100% | 13 paneles (11 por rol + **Paciente 360°** clínico + **Portal del Paciente** autoservicio) + hub CEO; datos mock; auditado sección por sección |
+| Frontend (UI) | ✅ ~100% prototipo · 🔶 ~6/13 paneles con datos reales | Enfermería, Geriatra, Gerontólogo, CEO/Ejecutivo, Portal Familiar y Reporte del Residente consumen la API (TanStack Query, flags en `src/lib/config.js`); Chef/Nutrición/Psicología/Fisio/Médico Familiar/Finanzas/Paciente 360/Portal del Paciente siguen 100% mock |
 | Diseño / identidad | ✅ | LongevAi liquid glass (DESIGN.md), desplegado |
-| Backend / API | ❌ 0% | 0 llamadas de red en el código |
-| Persistencia | ⚠️ solo `localStorage` | por navegador, no compartida entre roles ni usuarios |
-| Auth / permisos | ❌ | login falso (cualquier credencial), flag en localStorage |
-| IA (Copilot) | ❌ simulada | respuestas guionizadas por palabra clave |
-| Seguridad / cumplimiento | ❌ | son datos de salud (PHI) sin protección |
-| Pruebas / CI/CD / observabilidad | ❌ | inexistentes |
+| Backend / API | 🔶 real, en construcción | Fastify 5 + Prisma sobre **MariaDB** (`server/`): ~35 endpoints (auth, residentes, vitales, comidas, alertas, incidentes, evaluaciones, overview, reportes, wellness, copilot, SSE, auditoría) — local, sin desplegar |
+| Persistencia | 🔶 MariaDB para lo migrado | entidades núcleo en DB compartida entre roles; notas/checklists/acks de paneles mock siguen en `localStorage` |
+| Auth / permisos | ✅ real (usuarios sembrados) | argon2id + JWT/refresh en cookies httpOnly, recuperación de contraseña (enlace de un solo uso), matriz RBAC 13 roles + scoping por residente, permisos staff-only `report:read`/`copilot:ask`; **falta alta de org/staff/familiares** (cuentas solo por seed) |
+| IA (Copilot) | 🔶 grounded real / Claude latente | motor de conflictos determinista (5 reglas, testeado) + copilot y narrativa de reporte con datos vivos; proveedor Claude implementado pero inactivo hasta `ANTHROPIC_API_KEY` |
+| Seguridad / cumplimiento | 🔶 cimientos | AuditLog hash-chained (hash de columnas completas, escritor único) + visor con verificación de integridad; scripts backup/restore con runbook; gates `isSynthetic`+`ALLOW_REAL_PHI`; **faltan** captura de consentimiento, aviso de privacidad, cifrado en reposo, NOM-024/CFDI |
+| Pruebas / CI/CD / observabilidad | 🔶 81 tests unitarios | reglas/RBAC/money/copilot (módulos puros); sin tests de integración de rutas, sin E2E, sin CI (bloqueado en push/VPS), observabilidad = pino |
 
-**Problema central:** cada panel simula su parte del flujo pero **nada está conectado** — un dato que registra Enfermería no lo ve el Geriatra, y el reporte a la familia no consume datos reales.
+**Problema central (original, parcialmente resuelto):** el flujo clave ya ESTÁ conectado para lo migrado — una alerta que dispara Enfermería aparece en el panel del Geriatra y del CEO en ~1s (SSE). Sigue pendiente conectar los paneles de especialistas y todas las entidades restantes del §3.
 
 ---
 
@@ -47,14 +51,15 @@ nginx (VPS)
                     PostgreSQL (Prisma)  +  almacenamiento de archivos (fotos, PDFs)
 ```
 
-**Stack recomendado (pragmático, alineado al VPS):**
-- **Frontend:** el actual (React 19 + Vite). Se le añade una capa de datos (TanStack Query) y cliente HTTP; se reemplazan los mock/`localStorage` por llamadas reales.
-- **Backend:** Node + **Fastify** (o NestJS si se prefiere estructura) como servicio systemd tras nginx `/api/`.
-- **DB:** **PostgreSQL** + **Prisma** (migraciones versionadas). Cifrado en reposo.
-- **Auth:** JWT de acceso + refresh, o sesiones con cookie httpOnly; hashing con argon2/bcrypt.
-- **IA:** **Anthropic Claude API** (`claude-opus-4-8` / `claude-sonnet-5` según costo/latencia).
-- **Archivos:** almacenamiento en disco del VPS (o S3-compatible) para fotos de galería y PDFs.
-- **Alternativa acelerada:** Supabase (Postgres + Auth + Storage + Realtime gestionados) si se prioriza velocidad sobre autohospedaje.
+**Stack (DECIDIDO e implementado — actualizado 2026-07-22):**
+- **Frontend:** el actual (React 19 + Vite) + TanStack Query y cliente HTTP propio (`src/lib/apiClient.js`); migración mock→API entidad por entidad detrás de flags (`src/lib/config.js`).
+- **Backend:** Node + **Fastify 5** en monorepo `server/` (plantillas systemd/nginx en `deploy/`).
+- **DB:** **MariaDB 11.4** + **Prisma** (provider `mysql`, migraciones versionadas; dev en Docker puerto 3307). *(El plan original decía PostgreSQL; se eligió MariaDB por alineación con la infraestructura de la empresa.)*
+- **Auth:** JWT de acceso (15m) + refresh rotatorio, cookies httpOnly; hashing **argon2id**; recuperación de contraseña con enlace de un solo uso.
+- **IA:** **Anthropic Claude API** vía abstracción de proveedor (`server/src/modules/copilot/`): explicador determinista activo hoy; Claude se enciende con `ANTHROPIC_API_KEY` (checklist de guardarraíles pendiente).
+- **Correo:** abstracción de mailer con **outbox a disco** hoy (`server/var/outbox`, inspeccionable); transporte SMTP = swap de configuración pendiente de credenciales.
+- **Realtime:** **SSE** (`GET /events`, gated por `alert:read`) con reconexión y polling de respaldo.
+- **Archivos:** almacenamiento en disco del VPS (o S3-compatible) para fotos de galería y PDFs *(pendiente)*.
 
 ---
 
@@ -84,6 +89,21 @@ Organization (residencia)  1─┐
 ## 4. Fases
 
 Cada fase termina con un **Definition of Done (DoD)** verificable y desplegable.
+
+### Estado por Fase — DoD (2026-07-22)
+
+> Tabla viva: un commit solo puede reclamar «Fase X DoD» contrastando contra esta tabla.
+> ✅ cumplido · 🔶 parcial · ❌ pendiente. La **evidencia** es el endpoint/pantalla/test que lo prueba.
+
+| Fase | DoD literal | Estado | Evidencia y qué falta |
+|---|---|---|---|
+| **0 Cimientos** | `GET /api/health` responde 200 detrás de HTTPS; deploy automatizado | 🔶 | Health real y monorepo `server/` ✅ (local); plantillas systemd/nginx escritas. **Falta:** CI, push/PR, VPS, HTTPS — bloqueado en la entrega de infraestructura (PENDING-INPUTS §1–4, §7) |
+| **1 Auth+RBAC** | Cada rol entra a su panel; un rol no puede acceder fuera de su alcance | 🔶 | Login/refresh/logout/me/reset reales ✅; matriz RBAC 13 roles + scoping por residente, 81 tests ✅; frontera family-safe reforzada (`report:read`/`copilot:ask`) ✅. **Falta:** alta de organización/staff/familiares (cuentas solo existen por seed — sin endpoints de provisión) |
+| **2 Dominio+CRUD** | Un dato entra una vez y lo ven los roles correctos; nada vive solo en el navegador | 🔶 ~30% de entidades | Resident/VitalSign/Alert/Incident/Assessment/MealAdherence reales y cross-role ✅ (alerta de Enfermería → Geriatra/CEO vía SSE). **Falta:** Medication CRUD (modelo sin endpoint — un geriatra no puede prescribir), CareCycle, Notes/SpecialistInput, Menu/MRP, Sessions/Agenda, MediaAsset, mensajería, TODO Finance; 7 dashboards aún mock; notas/checklists en `localStorage` |
+| **3 IA (Claude)** | El Copilot responde con datos reales y genera un borrador de reporte útil | 🔶 mitad «grounded» ✅ | Copilot determinista con contexto vivo (residentes/alertas/vitales/meds/escalas) + narrativa IA en el reporte + 11 tests ✅. **Falta (gate «Claude-live»):** `ANTHROPIC_API_KEY`; y sus precondiciones: aplicar `AI_MONTHLY_SPEND_CAP_USD` (hoy env muerto), verificar consentimiento `INTL_TRANSFER_AI` antes de llamar, minimizar PII del contexto, versionar prompts |
+| **4 Salidas** | Un reporte llega al correo del familiar; una alerta crítica notifica en tiempo real | 🔶 realtime ✅ | SSE + bell + refetch ✅; envío a TODOS los familiares vinculados con historial ✅ — pero a **outbox en disco**, no a un inbox real (SMTP = swap pendiente). **Falta:** SMTP real, render a PDF, push/SMS, envío calendarizado, portal familiar interactivo (mensajería/fotos/visitas siguen mock) |
+| **5 Cumplimiento** | Bitácora activa, respaldos verificados, aviso de privacidad y consentimiento implementados | 🔶 | Bitácora hash-chained (hash de columnas completas, escritor único, timestamps monótonos) + visor con verificación de integridad ✅; scripts backup/restore + runbook ✅. **Falta:** captura de consentimiento (modelo `Consent` existe, sin endpoint/UI), aviso de privacidad, simulacro de restore off-box, cron en VPS, grant INSERT-only aplicado en DB, retención/ARCO, cifrado en reposo, NOM-024/CFDI |
+| **6 Endurecimiento** | Cobertura E2E de flujos 0→n; presupuesto de rendimiento | ❌ | 81 tests unitarios de módulos puros ✅. **Falta:** tests de integración de rutas (RBAC/scoping por rol×endpoint — la garantía más crítica hoy no tiene prueba automatizada), E2E/Playwright, code-splitting (bundle único ~1.4 MB, `src/App.jsx` importa 26 páginas eager), Sentry/métricas, multi-tenant operativo |
 
 ### Fase 0 — Cimientos de ingeniería (1 semana)
 - Repo con backend (`/api`) + frontend en monorepo o repos separados; `.env` por entorno.

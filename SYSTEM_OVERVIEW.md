@@ -6,10 +6,14 @@
 > Vite single-page app). It is the single reference for "what are we trying to build,
 > and what is actually built today."
 >
-> **The short version:** the **frontend is essentially complete as a click-through
-> prototype (~13 dashboards + a CEO hub), the backend is 0%, auth is fake, the "AI" is
-> scripted, and all data is mock / `localStorage`.** It is a high-fidelity vision
-> artifact, not yet a working product.
+> **The short version (re-baselined 2026-07-22):** the **frontend is complete as a
+> click-through prototype (~13 dashboards + a CEO hub), and a REAL backend is now in
+> active construction** — ~35 Fastify+Prisma endpoints on MariaDB with real auth/RBAC,
+> a tested deterministic conflict engine, a live-data copilot, SSE realtime, a
+> hash-chained audit log and an outbox mailer, all local on branch
+> `feat/phase1-backend` (not yet deployed). Six dashboards consume the API; seven are
+> still mock. See §7 for the precise per-capability state and
+> [ROADMAP.md → Estado por Fase](ROADMAP.md) for the DoD-level status table.
 >
 > **Companion docs:** [README.md](README.md) (stack/run), [DESIGN.md](DESIGN.md)
 > (Liquid-Glass visual identity), [ROADMAP.md](ROADMAP.md) (phases 0–6 to production).
@@ -261,7 +265,27 @@ in the intended stack.
 
 ## 7. Intent vs. Implementation — Gap Analysis
 
-| Capability | Docs / demo promise | Repo today | Gap |
+### 7.0 Current state (2026-07-22 re-baseline)
+
+The table in §7.1 describes the **pre-backend prototype baseline (July 2026)** and remains
+accurate for the surfaces still on mock. Since then, branch `feat/phase1-backend` (~20 local
+commits, not pushed) changed the following rows materially:
+
+| Capability | State now (evidence) |
+|---|---|
+| **Backend / API** | **Real**: Fastify 5 + Prisma on MariaDB (`server/`), ~35 endpoints — auth, residents, vitals, meals, alerts, incidents, assessments, overview, reports (+send/deliveries), wellness, copilot, SSE `/events`, audit (+integrity). Local only; no CI/deploy yet. |
+| **Authentication** | **Real**: argon2id + 15m JWT / rotating refresh in httpOnly cookies; single-use password reset via emailed link; 13-role RBAC matrix + per-resident scoping; staff-only `report:read`/`copilot:ask` protect the family-safe boundary. Missing: user-provisioning endpoints (accounts exist only via seed). |
+| **AI engine** | **Grounded-real / Claude-dormant**: deterministic conflict engine (5 tested rules) auto-fires on vitals/meals writes; copilot + AI report narrative answer from live DB context via a provider abstraction; the Anthropic provider activates with `ANTHROPIC_API_KEY` (spend-cap enforcement, consent check and PII minimization are open preconditions). |
+| **Persistence** | Core entities live in MariaDB shared across roles; `localStorage` remains only on still-mock dashboards. |
+| **Alert engine** | Real lifecycle: engine-raised, DB-dedup under concurrency (unique `openKey`), acknowledge/resolve/dismiss, 6 live dashboards, SSE push in ~1s. |
+| **Reports** | Real data snapshot + printable page + AI narrative + send-to-all-linked-family with delivery history — to a disk **outbox** (SMTP transport pending), no PDF render yet. |
+| **Realtime** | Real SSE (`alert:read`-gated) with client reconnect + polling fallback. |
+| **Compliance** | Foundations: hash-chained audit log (full-column hash, single-writer, monotonic timestamps) + CEO/OWNER viewer with integrity check; backup/restore scripts + runbook; synthetic-data gates. Missing: consent capture UI, privacy notice, off-box backups, encryption at rest, NOM-024/CFDI. |
+| **Shared data across roles** | True for migrated entities (nurse-entered datum → geriatrician/CEO panels); still false for the 7 mock dashboards. |
+
+### 7.1 Pre-backend baseline (July 2026 — historical, still accurate for mock surfaces)
+
+| Capability | Docs / demo promise | Repo at baseline | Gap |
 |---|---|---|---|
 | **Backend / API** | Event-driven data flows across 9 modules; many origin → destination data connections. | **0 % — no backend, no API, no `fetch`/`axios` anywhere.** All data is module-scope mock arrays; Recharts renders static data. | Entire server, DB, and data layer missing. |
 | **Authentication** | Real auth + RBAC ("dashboard schema by user role"). | **Fake:** any non-empty email + password (or a dev button) writes `localStorage['longevai-auth']='true'`. No token, no user object, no role, no expiry. | Real identity, sessions, and role-based permissions all missing. |
@@ -343,7 +367,10 @@ app stops being a façade) → **Phase 3** the Claude AI engine (the actual prod
 **Phase 4** reports / notifications / real family portal → **Phase 5** security & NOM-024 /
 LFPDPPP compliance → **Phase 6** hardening, testing, and scale.
 
-Treat **sections 1–6** of this document as the target product definition, and **sections 7–8** as
-the authoritative record of the current build's true state: a complete front-end prototype
-awaiting its entire backend, real auth / RBAC, a real Claude-powered AI engine, durable
-persistence, working reports / notifications, and NOM-024 / LFPDPPP compliance.
+Treat **sections 1–6** of this document as the target product definition, **§7.0** as the
+authoritative record of the current build's true state (re-baselined 2026-07-22), and
+**§7.1–8** as the historical pre-backend baseline (still accurate for the surfaces that
+remain mock). What genuinely remains: user provisioning, the unbuilt domain entities
+(medication CRUD, care cycles, menus/MRP, sessions, messaging, finance), Claude-live +
+its guardrails, SMTP/PDF delivery, consent capture and the rest of the compliance layer,
+deployment/CI, and integration/E2E test coverage.
