@@ -67,7 +67,7 @@ async function buildResidentDetail(
   })
   if (!resident) throw notFound('Resident not found')
 
-  const [vitalRows, meds, meals, alerts] = await Promise.all([
+  const [vitalRows, meds, meals, assessmentRows, alerts] = await Promise.all([
     prisma.vitalSign.findMany({
       where: { residentId, orgId },
       orderBy: { measuredAt: 'desc' },
@@ -84,12 +84,22 @@ async function buildResidentDetail(
       take: MEALS_RECENT,
       select: { percent: true },
     }),
+    prisma.assessment.findMany({
+      where: { residentId, orgId },
+      orderBy: { assessedAt: 'desc' },
+      take: 40,
+      select: { type: true, score: true, assessedAt: true },
+    }),
     loadActiveAlerts(orgId, lang, residentId),
   ])
 
   // Latest reading per vital type (rows are newest-first).
   const latest = new Map<VitalType, (typeof vitalRows)[number]>()
   for (const v of vitalRows) if (!latest.has(v.type)) latest.set(v.type, v)
+
+  // Latest assessment per scale (rows are newest-first).
+  const latestAssessment = new Map<string, (typeof assessmentRows)[number]>()
+  for (const a of assessmentRows) if (!latestAssessment.has(a.type)) latestAssessment.set(a.type, a)
 
   const mealAveragePct =
     meals.length > 0 ? Math.round(meals.reduce((a, m) => a + m.percent, 0) / meals.length) : null
@@ -112,6 +122,11 @@ async function buildResidentDetail(
       frequencyPerDay: m.frequencyPerDay,
     })),
     mealAveragePct,
+    assessments: [...latestAssessment.values()].map((a) => ({
+      type: a.type,
+      score: a.score.toNumber(),
+      assessedAt: a.assessedAt.toISOString(),
+    })),
     alerts,
   }
 }

@@ -52,6 +52,10 @@ function resident(over: Partial<CopilotResidentDetail> = {}): CopilotResidentDet
     ],
     medications: [{ name: 'Metformina 850 mg', doseMg: 850, frequencyPerDay: 2 }],
     mealAveragePct: 47,
+    assessments: [
+      { type: 'GDS', score: 9, assessedAt: '2026-07-15T10:00:00.000Z' },
+      { type: 'BARTHEL', score: 55, assessedAt: '2026-07-15T10:00:00.000Z' },
+    ],
     alerts: [alert()],
     ...over,
   }
@@ -132,6 +136,7 @@ describe('resident-scoped: structured card', () => {
     expect(out).toContain('Metformina 850 mg ×2/día')
     expect(out).not.toContain('850 mg 850 mg') // dedup guard
     expect(out).toMatch(/47%/)
+    expect(out).toContain('GDS 9') // latest assessment scale surfaced
   })
 })
 
@@ -141,6 +146,7 @@ describe('resident-scoped: AI narrative', () => {
     expect(out).toMatch(/riesgo alto/i)
     expect(out).toContain('47%')
     expect(out).toMatch(/más recientes registran/) // prose phrasing
+    expect(out).toMatch(/Escalas recientes:.*GDS 9/) // assessments woven in
     expect(out).not.toContain('• ') // not the structured card
     expect(out).toMatch(/validación clínica/i) // advisory disclaimer
   })

@@ -34,6 +34,8 @@ export interface CopilotResidentDetail {
   vitals: { type: string; value: number; unit: string; measuredAt: string }[]
   medications: { name: string; doseMg: number; frequencyPerDay: number }[]
   mealAveragePct: number | null
+  /** Latest standardized assessment per scale (Barthel, GDS, WHOQOL, …). */
+  assessments: { type: string; score: number; assessedAt: string }[]
   alerts: CopilotAlert[]
 }
 

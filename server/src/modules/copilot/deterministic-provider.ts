@@ -145,6 +145,11 @@ function answerResident(ctx: CopilotContext): string {
       ? `${r.mealAveragePct}%`
       : L(lang, 'sin datos', 'no data')
 
+  const assessments =
+    r.assessments.length > 0
+      ? r.assessments.map((a) => `${a.type} ${a.score}`).join(' · ')
+      : L(lang, 'sin evaluaciones', 'no assessments')
+
   const alertBlock =
     r.alerts.length > 0
       ? r.alerts.map((a) => `\n${sev(a.severity, lang)} ${a.detail}`).join('')
@@ -152,8 +157,8 @@ function answerResident(ctx: CopilotContext): string {
 
   return L(
     lang,
-    `**${r.displayName}** — ${ageStr}${room} · riesgo ${r.riskLevel}\n\n• Signos vitales (últimos): ${vitals}\n• Medicación activa: ${meds}\n• Adherencia media a comidas: ${meal}\n\n**Alertas:**${alertBlock}`,
-    `**${r.displayName}** — ${ageStr}${room} · risk ${r.riskLevel}\n\n• Latest vitals: ${vitals}\n• Active medication: ${meds}\n• Avg meal adherence: ${meal}\n\n**Alerts:**${alertBlock}`,
+    `**${r.displayName}** — ${ageStr}${room} · riesgo ${r.riskLevel}\n\n• Signos vitales (últimos): ${vitals}\n• Medicación activa: ${meds}\n• Adherencia media a comidas: ${meal}\n• Escalas recientes: ${assessments}\n\n**Alertas:**${alertBlock}`,
+    `**${r.displayName}** — ${ageStr}${room} · risk ${r.riskLevel}\n\n• Latest vitals: ${vitals}\n• Active medication: ${meds}\n• Avg meal adherence: ${meal}\n• Recent scales: ${assessments}\n\n**Alerts:**${alertBlock}`,
   )
 }
 
@@ -188,6 +193,15 @@ function answerResidentNarrative(ctx: CopilotContext): string {
         )
       : L(lang, 'No se cuenta con datos de adherencia a comidas.', 'No meal-adherence data available.')
 
+  const assessmentSentence =
+    r.assessments.length > 0
+      ? L(
+          lang,
+          `Escalas recientes: ${r.assessments.map((a) => `${a.type} ${a.score}`).join(', ')}.`,
+          `Recent assessment scales: ${r.assessments.map((a) => `${a.type} ${a.score}`).join(', ')}.`,
+        )
+      : ''
+
   const nA = r.alerts.length
   const alertsSentence =
     nA > 0
@@ -200,8 +214,8 @@ function answerResidentNarrative(ctx: CopilotContext): string {
 
   return L(
     lang,
-    `${r.displayName} (${ageStr}${room}) se encuentra en un nivel de riesgo ${riskWord}. ${vitalsSentence} ${mealSentence} ${alertsSentence}\n\n_Resumen asistido por IA a partir de datos en vivo; de carácter informativo y sujeto a validación clínica._`,
-    `${r.displayName} (${ageStr}${room}) is at ${riskWord} risk. ${vitalsSentence} ${mealSentence} ${alertsSentence}\n\n_AI-assisted summary from live data; informational only and subject to clinical validation._`,
+    `${r.displayName} (${ageStr}${room}) se encuentra en un nivel de riesgo ${riskWord}. ${vitalsSentence} ${mealSentence} ${assessmentSentence ? assessmentSentence + ' ' : ''}${alertsSentence}\n\n_Resumen asistido por IA a partir de datos en vivo; de carácter informativo y sujeto a validación clínica._`,
+    `${r.displayName} (${ageStr}${room}) is at ${riskWord} risk. ${vitalsSentence} ${mealSentence} ${assessmentSentence ? assessmentSentence + ' ' : ''}${alertsSentence}\n\n_AI-assisted summary from live data; informational only and subject to clinical validation._`,
   )
 }
 
