@@ -1,29 +1,35 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { LanguageProvider } from './i18n/LanguageContext'
 import { AuthProvider, useAuth } from './auth/AuthContext'
 import { routeForRole, ROUTE_ROLE } from './lib/roleRoutes'
 import { LogoMark } from './components/Logo'
+// Login stays eager — it's the unauthenticated entry point, so the first paint
+// is instant. Every other page is code-split (React.lazy): each dashboard
+// becomes its own chunk fetched on navigation, so the initial bundle no longer
+// carries all ~13 dashboards + report/admin/audit at once.
 import Login from './pages/Login'
-import DashboardHub from './pages/DashboardHub'
-import CEODashboard from './pages/CEODashboard'
-import GerontologistDashboard from './pages/GerontologistDashboard'
-import GeriatricianDashboard from './pages/GeriatricianDashboard'
-import FamilyDoctorDashboard from './pages/FamilyDoctorDashboard'
-import PsychologistDashboard from './pages/PsychologistDashboard'
-import PhysiotherapistDashboard from './pages/PhysiotherapistDashboard'
-import NutritionistDashboard from './pages/NutritionistDashboard'
-import ChefDashboard from './pages/ChefDashboard'
-import NursingDashboard from './pages/NursingDashboard'
-import FinanceDashboard from './pages/FinanceDashboard'
-import FamilyPortal from './pages/FamilyPortal'
-import Patient360Dashboard from './pages/Patient360Dashboard'
-import PatientPortal from './pages/PatientPortal'
-import DummyDashboard from './pages/DummyDashboard'
-import ResidentReport from './pages/ResidentReport'
-import ResetPassword from './pages/ResetPassword'
-import AuditLog from './pages/AuditLog'
-import AdminUsers from './pages/AdminUsers'
+
+const DashboardHub = lazy(() => import('./pages/DashboardHub'))
+const CEODashboard = lazy(() => import('./pages/CEODashboard'))
+const GerontologistDashboard = lazy(() => import('./pages/GerontologistDashboard'))
+const GeriatricianDashboard = lazy(() => import('./pages/GeriatricianDashboard'))
+const FamilyDoctorDashboard = lazy(() => import('./pages/FamilyDoctorDashboard'))
+const PsychologistDashboard = lazy(() => import('./pages/PsychologistDashboard'))
+const PhysiotherapistDashboard = lazy(() => import('./pages/PhysiotherapistDashboard'))
+const NutritionistDashboard = lazy(() => import('./pages/NutritionistDashboard'))
+const ChefDashboard = lazy(() => import('./pages/ChefDashboard'))
+const NursingDashboard = lazy(() => import('./pages/NursingDashboard'))
+const FinanceDashboard = lazy(() => import('./pages/FinanceDashboard'))
+const FamilyPortal = lazy(() => import('./pages/FamilyPortal'))
+const Patient360Dashboard = lazy(() => import('./pages/Patient360Dashboard'))
+const PatientPortal = lazy(() => import('./pages/PatientPortal'))
+const DummyDashboard = lazy(() => import('./pages/DummyDashboard'))
+const ResidentReport = lazy(() => import('./pages/ResidentReport'))
+const ResetPassword = lazy(() => import('./pages/ResetPassword'))
+const AuditLog = lazy(() => import('./pages/AuditLog'))
+const AdminUsers = lazy(() => import('./pages/AdminUsers'))
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -79,6 +85,9 @@ export default function App() {
       <LanguageProvider>
         <AuthProvider>
           <BrowserRouter>
+            {/* One Suspense boundary for all lazy routes — shows the branded
+                loader (same as the auth-boot loader) while a chunk downloads. */}
+            <Suspense fallback={<FullscreenLoader />}>
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/reset-password" element={<ResetPassword />} />
@@ -104,6 +113,7 @@ export default function App() {
               <Route path="/dashboard/:dashboardId" element={<GuardedDummy />} />
               <Route path="*" element={<Navigate to="/login" replace />} />
             </Routes>
+            </Suspense>
           </BrowserRouter>
         </AuthProvider>
       </LanguageProvider>
