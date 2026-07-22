@@ -25,9 +25,27 @@ export function activeProviderName(): 'deterministic' | 'claude' {
   return env.ANTHROPIC_API_KEY ? 'claude' : 'deterministic'
 }
 
-export async function answerQuestion(question: string, ctx: CopilotContext): Promise<CopilotAnswer> {
+export interface AnswerOptions {
+  /** True when the resident(s) in scope lack an active INTL_TRANSFER_AI consent
+   *  — their data must NOT be sent to Anthropic, so we stay deterministic. */
+  aiTransferBlocked?: boolean
+}
+
+export async function answerQuestion(
+  question: string,
+  ctx: CopilotContext,
+  opts: AnswerOptions = {},
+): Promise<CopilotAnswer> {
   const provider = selectProvider()
-  if (provider.name === 'deterministic') return provider.answer(question, ctx)
+
+  // Compliance gate: without consent to the international transfer, the resident
+  // data in `ctx` may never reach Claude — answer with the local explainer.
+  if (provider.name === 'deterministic' || opts.aiTransferBlocked) {
+    if (opts.aiTransferBlocked && provider.name === 'claude') {
+      logger.info('copilot: INTL_TRANSFER_AI consent missing — using deterministic explainer')
+    }
+    return deterministic.answer(question, ctx)
+  }
 
   try {
     return await provider.answer(question, ctx)

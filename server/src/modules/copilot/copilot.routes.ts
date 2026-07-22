@@ -1,8 +1,9 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { AuditAction } from '@prisma/client'
+import { AuditAction, ConsentType } from '@prisma/client'
 import { appendAudit } from '../../lib/audit.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
+import { hasActiveConsent, allResidentsConsent } from '../consents/service.js'
 import { buildCopilotContext } from './context.js'
 import { answerQuestion, activeProviderName } from './service.js'
 import type { Lang } from './types.js'
@@ -44,7 +45,16 @@ export async function copilotRoutes(app: FastifyInstance): Promise<void> {
 
       const language: Lang = lang ?? (user.language === 'EN' ? 'en' : 'es')
       const ctx = await buildCopilotContext(user.orgId, language, residentId)
-      const result = await answerQuestion(question, ctx)
+
+      // LFPDPPP gate: a resident's data may only reach Claude with an active
+      // INTL_TRANSFER_AI consent. Resident-scoped → that resident; org-wide →
+      // EVERY named resident. Missing consent forces the deterministic path
+      // (no external transfer), never an error.
+      const aiTransferBlocked = residentId
+        ? !(await hasActiveConsent(user.orgId, residentId, ConsentType.INTL_TRANSFER_AI))
+        : !(await allResidentsConsent(user.orgId, ConsentType.INTL_TRANSFER_AI))
+
+      const result = await answerQuestion(question, ctx, { aiTransferBlocked })
 
       await appendAudit({
         orgId: user.orgId,
@@ -54,7 +64,9 @@ export async function copilotRoutes(app: FastifyInstance): Promise<void> {
         actorUserId: user.id,
         actorRole: user.role,
         // Provider + scope only — never the question or any clinical value.
-        metadata: { provider: result.provider, scope: residentId ? 'resident' : 'org', degraded: result.degraded ?? false },
+        // aiTransferBlocked records the LFPDPPP decision (was an external AI
+        // transfer withheld for lack of consent) — a compliance-relevant fact.
+        metadata: { provider: result.provider, scope: residentId ? 'resident' : 'org', degraded: result.degraded ?? false, aiTransferBlocked },
         ip: req.ip,
         userAgent: req.headers['user-agent'],
       })

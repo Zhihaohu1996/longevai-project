@@ -162,6 +162,24 @@ describe('staff-only clinical surfaces — the family-safe boundary', () => {
   })
 })
 
+describe('consent capture (LFPDPPP)', () => {
+  it('only OWNER + coordinator (gerontologist) may record/revoke consent', () => {
+    expect(can(Role.OWNER, 'consent:write')).toBe(true)
+    expect(can(Role.GERONTOLOGIST, 'consent:write')).toBe(true)
+    for (const role of [Role.GERIATRICIAN, Role.NURSE, Role.CEO, Role.FAMILY, Role.CHEF]) {
+      expect(can(role, 'consent:write')).toBe(false)
+    }
+  })
+  it('clinical staff + CEO can verify consent status; kitchen/family cannot', () => {
+    for (const role of [Role.CEO, Role.GERIATRICIAN, Role.NURSE, Role.PSYCHOLOGIST]) {
+      expect(can(role, 'consent:read')).toBe(true)
+    }
+    for (const role of [Role.CHEF, Role.FAMILY, Role.RESIDENT]) {
+      expect(can(role, 'consent:read')).toBe(false)
+    }
+  })
+})
+
 describe('assessments — standardized geriatric scales', () => {
   it('assessing clinicians can record assessments', () => {
     for (const role of [

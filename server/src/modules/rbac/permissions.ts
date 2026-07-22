@@ -44,6 +44,11 @@ export const PERMISSIONS = [
   'report:read',
   'copilot:ask',
 
+  // LFPDPPP consent capture (§9). Read = verify a resident's consent status;
+  // write = record/revoke it (an admission/coordination task).
+  'consent:read',
+  'consent:write',
+
   'finance:read',
   'finance:write',
 
@@ -61,17 +66,17 @@ export const RESIDENT_SCOPED_ROLES: ReadonlySet<Role> = new Set([Role.FAMILY, Ro
 // Alerts are the cross-role backbone: every clinical reader sees them, so a
 // conflict raised in one discipline surfaces on the others' panels. Meal-intake
 // reads travel with the clinical context too (low intake drives conflicts).
-const CLINICAL_READER: Permission[] = ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read', 'assessment:read', 'report:read', 'copilot:ask']
+const CLINICAL_READER: Permission[] = ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read', 'assessment:read', 'report:read', 'copilot:ask', 'consent:read']
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // Bootstrap/admin. The only role that may create staff accounts.
   [Role.OWNER]: [...PERMISSIONS],
 
   // Reads org-wide aggregates + cross-role alerts. Deliberately read-only.
-  [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read', 'assessment:read', 'report:read', 'copilot:ask', 'finance:read', 'audit:read'],
+  [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read', 'assessment:read', 'report:read', 'copilot:ask', 'consent:read', 'finance:read', 'audit:read'],
 
-  // Coordinates the whole care team.
-  [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write'],
+  // Coordinates the whole care team — owns admissions, so captures consent.
+  [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write', 'consent:write'],
 
   // Deepest clinical authority.
   [Role.GERIATRICIAN]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write'],

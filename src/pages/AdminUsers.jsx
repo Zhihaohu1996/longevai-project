@@ -1,11 +1,18 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, UserPlus, Users, Mail, Check, Lock, Loader2, ShieldCheck, UserX } from 'lucide-react'
+import { ArrowLeft, UserPlus, Users, Mail, Check, Lock, Loader2, ShieldCheck, UserX, FileCheck, XCircle } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import { LogoMark } from '../components/Logo'
 import LanguageSelector from '../components/LanguageSelector'
 import { useUsers, useCreateStaff, useUpdateUser, useInviteFamily } from '../data/users'
 import { useResidents } from '../data/nursing'
+import { useResidentConsents, useCaptureConsent, useRevokeConsent } from '../data/consents'
+
+const CONSENT_TYPES = [
+  { id: 'PRIVACY_NOTICE', es: 'Aviso de privacidad', en: 'Privacy notice' },
+  { id: 'DATA_PROCESSING', es: 'Tratamiento de datos', en: 'Data processing' },
+  { id: 'INTL_TRANSFER_AI', es: 'Transferencia internacional (IA · Claude)', en: 'Intl. transfer (AI · Claude)' },
+]
 
 const STAFF_ROLES = [
   { id: 'GERONTOLOGIST', es: 'Gerontólogo', en: 'Gerontologist' },
@@ -42,6 +49,11 @@ export default function AdminUsers() {
 
   const [staff, setStaff] = useState({ email: '', fullName: '', role: 'NURSE', language: 'ES' })
   const [fam, setFam] = useState({ residentId: '', email: '', fullName: '', relation: '', language: 'ES' })
+  const [consentResidentId, setConsentResidentId] = useState('')
+  const [grantedByName, setGrantedByName] = useState('')
+  const { status: consentStatus } = useResidentConsents(consentResidentId)
+  const captureConsent = useCaptureConsent()
+  const revokeConsent = useRevokeConsent()
 
   const loc = 'es-MX'
   const isForbidden = error?.status === 403
@@ -129,6 +141,65 @@ export default function AdminUsers() {
             {inviteFamily.isSuccess && <Banner ok>{t({ es: 'Familiar invitado y vinculado al residente.', en: 'Family invited and linked to the resident.' })}</Banner>}
             {inviteFamily.isError && <Banner ok={false}>{inviteFamily.error?.status === 409 ? t({ es: 'Ese correo pertenece a otra cuenta.', en: 'That email belongs to another account.' }) : t({ es: 'No se pudo invitar.', en: 'Could not invite.' })}</Banner>}
           </form>
+        </div>
+
+        {/* Consent capture (LFPDPPP) */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 mb-6">
+          <h2 className="text-sm font-bold text-brand-dark flex items-center gap-2 mb-3"><FileCheck className="w-4 h-4 text-brand-accent" /> {t({ es: 'Consentimientos (LFPDPPP)', en: 'Consents (LFPDPPP)' })}</h2>
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            <select value={consentResidentId} onChange={(e) => setConsentResidentId(e.target.value)} className="text-sm border border-slate-300 rounded-lg px-3 py-2 bg-white">
+              <option value="">{t({ es: 'Residente…', en: 'Resident…' })}</option>
+              {residents.map((r) => <option key={r.id} value={r.id}>{r.name}{r.room ? ` · ${r.room}` : ''}</option>)}
+            </select>
+            {consentResidentId && (
+              <input type="text" placeholder={t({ es: 'Nombre del representante legal', en: 'Legal representative name' })} value={grantedByName} onChange={(e) => setGrantedByName(e.target.value)} className="flex-1 min-w-[220px] text-sm border border-slate-300 rounded-lg px-3 py-2" />
+            )}
+          </div>
+
+          {consentResidentId && consentStatus && (
+            <ul className="flex flex-col gap-2">
+              {CONSENT_TYPES.map((ct) => {
+                const s = consentStatus[ct.id] ?? { granted: false, id: null }
+                return (
+                  <li key={ct.id} className="flex items-center justify-between gap-3 border border-slate-200 rounded-lg px-3 py-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {s.granted
+                        ? <ShieldCheck className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                        : <XCircle className="w-4 h-4 text-slate-300 flex-shrink-0" />}
+                      <div className="min-w-0">
+                        <div className="text-sm text-slate-800">{t(ct)}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {s.granted
+                            ? t({ es: 'Otorgado', en: 'Granted' }) + (s.grantedByName ? ` · ${s.grantedByName}` : '')
+                            : t({ es: 'No otorgado', en: 'Not granted' })}
+                        </div>
+                      </div>
+                    </div>
+                    {s.granted ? (
+                      <button
+                        onClick={() => revokeConsent.mutate({ id: s.id, residentId: consentResidentId })}
+                        disabled={revokeConsent.isPending}
+                        className="text-[11px] font-semibold px-2.5 py-1 rounded-full border border-slate-200 text-slate-500 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition-colors disabled:opacity-50"
+                      >
+                        {t({ es: 'Revocar', en: 'Revoke' })}
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() => captureConsent.mutate({ residentId: consentResidentId, type: ct.id, grantedByName: grantedByName || 'Representante legal' })}
+                        disabled={captureConsent.isPending}
+                        className="text-[11px] font-semibold px-2.5 py-1 rounded-full border border-brand-accent/30 text-brand-accent hover:bg-brand-accent/[0.06] transition-colors disabled:opacity-50"
+                      >
+                        {t({ es: 'Registrar', en: 'Record' })}
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {consentResidentId && (
+            <p className="text-[11px] text-slate-400 mt-2">{t({ es: 'La transferencia internacional (IA) es requisito para que el Copiloto envíe datos del residente a Claude.', en: "International transfer (AI) is required before the Copilot may send this resident's data to Claude." })}</p>
+          )}
         </div>
 
         {/* User list */}

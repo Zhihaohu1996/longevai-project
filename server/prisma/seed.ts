@@ -104,8 +104,9 @@ async function main(): Promise<void> {
       }))
     createdResidents.push(resident.id)
 
-    // LFPDPPP consents so the pilot can exercise the consent gate.
-    for (const type of [ConsentType.PRIVACY_NOTICE, ConsentType.DATA_PROCESSING]) {
+    // LFPDPPP consents so the pilot can exercise the consent gate — including
+    // INTL_TRANSFER_AI (required before a resident's data may reach Claude).
+    for (const type of [ConsentType.PRIVACY_NOTICE, ConsentType.DATA_PROCESSING, ConsentType.INTL_TRANSFER_AI]) {
       const has = await prisma.consent.findFirst({ where: { residentId: resident.id, type } })
       if (!has) {
         await prisma.consent.create({
