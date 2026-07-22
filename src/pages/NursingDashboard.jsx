@@ -21,6 +21,7 @@ import { useResidents, useLatestVitals, useRecordVital } from '../data/nursing'
 import { useRecordMealAdherence } from '../data/meals'
 import AlertsPanel from '../components/AlertsPanel'
 import OverviewPanel from '../components/OverviewPanel'
+import { useAlertNotifications } from '../data/notifications'
 
 /* ================================================================
    REACTIVE LABEL MAPS (keys stay in logic; labels resolved at render)
@@ -582,6 +583,8 @@ export default function NursingDashboard() {
        on; the nurse can also trigger a conflict sweep across the live roster. */
     const showAlerts = flags.api.alerts && !flags.demoMode
     const liveResidentIds = useLiveResidents ? liveResidents.map(r => r.id) : []
+    // Bell shows the real coordination alerts (same source as the panels).
+    const alertNotifs = useAlertNotifications()
 
     /* Shift log -- localStorage persisted */
     const [shiftLogs, setShiftLogs] = useState(() => {
@@ -669,7 +672,7 @@ export default function NursingDashboard() {
             badges={[]}
             activeSection={activeSection}
             onSectionChange={setActiveSection}
-            notifications={NURSING_ALERTS.map(n => ({ ...n, area: t(n.area), message: t(n.message), time: t(n.time) }))}
+            notifications={showAlerts ? alertNotifs : NURSING_ALERTS.map(n => ({ ...n, area: t(n.area), message: t(n.message), time: t(n.time) }))}
         >
             {/* Date Bar + Profile Button */}
             <div className="flex items-center justify-between mb-4 px-1">

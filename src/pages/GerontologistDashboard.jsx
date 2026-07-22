@@ -15,6 +15,7 @@ import { flags } from '../lib/config'
 import OverviewPanel from '../components/OverviewPanel'
 import AlertsPanel from '../components/AlertsPanel'
 import { useOverview } from '../data/overview'
+import { useAlertNotifications } from '../data/notifications'
 
 
 // -- MOCK DATA --
@@ -158,6 +159,7 @@ export default function GerontologistDashboard() {
   const { t, lang } = useLanguage()
   const { overview } = useOverview()
   const useLive = flags.api.alerts && !flags.demoMode
+  const alertNotifs = useAlertNotifications()
     const dateLocale = lang === 'es' ? 'es-MX' : 'en-US'
     const [activeSection, setActiveSection] = useState('residents')
     const [briefingNotes, setBriefingNotes] = useState(() => loadBriefingDraft())
@@ -232,7 +234,7 @@ export default function GerontologistDashboard() {
             badges={[]}
             activeSection={activeSection}
             onSectionChange={setActiveSection}
-            notifications={ALERTS.map(a => ({ ...a, message: t(a.message), area: t(a.area), time: t(a.time) }))}
+            notifications={useLive ? alertNotifs : ALERTS.map(a => ({ ...a, message: t(a.message), area: t(a.area), time: t(a.time) }))}
         >
             {/* Date Bar + Briefing Status */}
             <div className="flex items-center justify-between mb-4 px-1">

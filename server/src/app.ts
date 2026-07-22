@@ -77,8 +77,10 @@ export async function buildApp(): Promise<FastifyInstance> {
     async (v1) => {
       await v1.register(healthRoutes)
       await v1.register(async (scoped) => {
-        // Tighter budget on credential endpoints.
-        await scoped.register(rateLimit, { max: 10, timeWindow: '1 minute' })
+        // Tighter budget on credential endpoints — brute-force defence in prod.
+        // Dev/demo needs headroom to switch between many roles quickly without
+        // tripping "too many attempts", so relax it off-production only.
+        await scoped.register(rateLimit, { max: isProd ? 10 : 100, timeWindow: '1 minute' })
         await scoped.register(authRoutes)
       })
       // Domain routes (all enforce requireAuth + permission + org/resident scope).
