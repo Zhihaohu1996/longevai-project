@@ -1,9 +1,9 @@
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Printer, Loader2, ShieldAlert, AlertTriangle, Info, Sparkles } from 'lucide-react'
+import { ArrowLeft, Printer, Loader2, ShieldAlert, AlertTriangle, Info, Sparkles, Mail, Check, Send } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import { LogoMark } from '../components/Logo'
 import LanguageSelector from '../components/LanguageSelector'
-import { useResidentReport } from '../data/report'
+import { useResidentReport, useSendReport, useReportDeliveries } from '../data/report'
 import { useResidentNarrative } from '../data/copilot'
 
 /** Render the AI narrative: paragraphs split on blank lines, **bold** inline,
@@ -62,6 +62,8 @@ export default function ResidentReport() {
   const { t, lang } = useLanguage()
   const { report, isLoading, isError } = useResidentReport(residentId)
   const narrative = useResidentNarrative(residentId)
+  const sendReport = useSendReport(residentId)
+  const { deliveries } = useReportDeliveries(residentId)
 
   const loc = lang === 'es' ? 'es-MX' : 'en-US'
   const fmtDate = (d) => new Date(d).toLocaleDateString(loc, { year: 'numeric', month: 'long', day: 'numeric' })
@@ -99,17 +101,46 @@ export default function ResidentReport() {
 
       {/* Toolbar (screen only) */}
       <div className="no-print sticky top-0 z-10 bg-white/90 backdrop-blur border-b border-slate-200">
-        <div className="max-w-3xl mx-auto px-5 py-3 flex items-center justify-between">
-          <button onClick={() => navigate(-1)} className="flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900">
+        <div className="max-w-3xl mx-auto px-5 py-3 flex items-center justify-between gap-3">
+          <button onClick={() => navigate(-1)} className="flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900 flex-shrink-0">
             <ArrowLeft className="w-4 h-4" /> {t({ es: 'Volver', en: 'Back' })}
           </button>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <LanguageSelector variant="light" />
+            <button
+              onClick={() => sendReport.mutate({})}
+              disabled={sendReport.isPending}
+              className="flex items-center gap-2 px-3.5 py-2 text-sm rounded-xl border border-brand-accent/30 text-brand-accent hover:bg-brand-accent/[0.06] disabled:opacity-60 transition-colors"
+            >
+              {sendReport.isPending
+                ? <Loader2 className="w-4 h-4 animate-spin" />
+                : <Mail className="w-4 h-4" />}
+              <span className="hidden sm:inline">{t({ es: 'Enviar a familia', en: 'Send to family' })}</span>
+            </button>
             <button onClick={() => window.print()} className="btn-primary flex items-center gap-2 px-4 py-2 text-sm rounded-xl">
-              <Printer className="w-4 h-4" /> {t({ es: 'Imprimir / Descargar PDF', en: 'Print / Download PDF' })}
+              <Printer className="w-4 h-4" /> <span className="hidden sm:inline">{t({ es: 'Imprimir / PDF', en: 'Print / PDF' })}</span>
             </button>
           </div>
         </div>
+        {/* Send result banner */}
+        {(sendReport.isSuccess || sendReport.isError) && (
+          <div className="max-w-3xl mx-auto px-5 pb-2.5 -mt-1">
+            {sendReport.isSuccess ? (
+              <div className="flex items-center gap-2 text-[13px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5">
+                <Check className="w-4 h-4 flex-shrink-0" />
+                {t({ es: 'Resumen enviado a', en: 'Summary sent to' })} <span className="font-semibold">{sendReport.data?.to}</span>
+                <span className="text-emerald-600/70">· {t({ es: 'bandeja de salida', en: 'outbox' })}</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 text-[13px] text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5">
+                <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+                {sendReport.error?.code === 'BAD_REQUEST'
+                  ? t({ es: 'No hay familiar vinculado a este residente.', en: 'No family member linked to this resident.' })
+                  : t({ es: 'No se pudo enviar el resumen.', en: 'Could not send the summary.' })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* The printable sheet */}
@@ -240,6 +271,26 @@ export default function ResidentReport() {
             </ul>
           )}
         </Section>
+
+        {/* Family delivery history (screen only — not part of the printed report) */}
+        {deliveries.length > 0 && (
+          <section className="no-print mt-6">
+            <h2 className="text-[13px] font-bold uppercase tracking-wider text-slate-500 border-b border-slate-200 pb-1.5 mb-3 flex items-center gap-2">
+              <Send className="w-3.5 h-3.5" /> {t({ es: 'Envíos a familia', en: 'Family deliveries' })}
+            </h2>
+            <ul className="flex flex-col gap-1.5">
+              {deliveries.slice(0, 8).map((d) => (
+                <li key={d.id} className="text-xs flex items-center justify-between gap-3 border border-slate-200 rounded-lg px-3 py-1.5">
+                  <span className="flex items-center gap-1.5 text-slate-700 min-w-0">
+                    <Check className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                    <span className="truncate">{d.to}</span>
+                  </span>
+                  <span className="text-slate-400 flex-shrink-0">{fmtDateTime(d.sentAt ?? d.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {/* Footer */}
         <div className="mt-8 pt-4 border-t border-slate-200 text-[11px] text-slate-400 flex items-center justify-between">

@@ -43,6 +43,12 @@ const EnvSchema = z.object({
   UPLOAD_DIR: z.string().default('./var/uploads'),
   BACKUP_DIR: z.string().default('./var/backups'),
   BACKUP_GPG_RECIPIENT: z.string().optional(),
+
+  // Outbound email. Until SMTP_URL is set, reports are written to OUTBOX_DIR as
+  // inspectable files (a dev/staging mailer) instead of being sent — the same
+  // "real now, swap the provider later" pattern as the AI copilot.
+  OUTBOX_DIR: z.string().default('./var/outbox'),
+  SMTP_URL: z.string().optional(),
 })
 
 export type Env = z.infer<typeof EnvSchema>
