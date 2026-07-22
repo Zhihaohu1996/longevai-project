@@ -1,10 +1,13 @@
+import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Printer, Loader2, ShieldAlert, AlertTriangle, Info, Sparkles, Mail, Check, Send } from 'lucide-react'
+import { ArrowLeft, Printer, Loader2, ShieldAlert, AlertTriangle, Info, Sparkles, Mail, Check, Send, Pill, Plus, X } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useAuth } from '../auth/AuthContext'
 import { LogoMark } from '../components/Logo'
 import LanguageSelector from '../components/LanguageSelector'
 import { useResidentReport, useSendReport, useReportDeliveries } from '../data/report'
 import { useResidentNarrative } from '../data/copilot'
+import { useResidentMedications, usePrescribeMedication, useDiscontinueMedication } from '../data/medications'
 
 /** Render the AI narrative: paragraphs split on blank lines, **bold** inline,
  *  and the trailing _italic_ disclaimer as a small muted note. */
@@ -64,6 +67,24 @@ export default function ResidentReport() {
   const narrative = useResidentNarrative(residentId)
   const sendReport = useSendReport(residentId)
   const { deliveries } = useReportDeliveries(residentId)
+  const { has } = useAuth()
+  const canPrescribe = has('medication:write')
+  const { medications } = useResidentMedications(residentId)
+  const prescribe = usePrescribeMedication(residentId)
+  const discontinue = useDiscontinueMedication(residentId)
+  const [rx, setRx] = useState({ code: '', name: '', doseMg: '', frequencyPerDay: '1' })
+  const [showRx, setShowRx] = useState(false)
+
+  const submitRx = (e) => {
+    e.preventDefault()
+    const doseMg = Number(rx.doseMg)
+    const frequencyPerDay = Number(rx.frequencyPerDay)
+    if (!rx.code.trim() || !rx.name.trim() || !(doseMg > 0)) return
+    prescribe.mutate(
+      { code: rx.code.trim(), name: rx.name.trim(), doseMg, frequencyPerDay },
+      { onSuccess: () => { setRx({ code: '', name: '', doseMg: '', frequencyPerDay: '1' }); setShowRx(false) } },
+    )
+  }
 
   const loc = lang === 'es' ? 'es-MX' : 'en-US'
   const fmtDate = (d) => new Date(d).toLocaleDateString(loc, { year: 'numeric', month: 'long', day: 'numeric' })
@@ -257,19 +278,65 @@ export default function ResidentReport() {
           )}
         </Section>
 
-        {/* Medications */}
+        {/* Medications (interactive for prescribers; buttons are screen-only) */}
         <Section title={t({ es: 'Medicamentos activos', en: 'Active medications' })}>
-          {report.medications.length === 0 ? (
+          {medications.length === 0 ? (
             <p className="text-sm text-slate-500">{t({ es: 'Sin medicamentos activos.', en: 'No active medications.' })}</p>
           ) : (
             <ul className="flex flex-col gap-1.5">
-              {report.medications.map((m, i) => (
-                <li key={i} className="text-sm flex items-baseline justify-between border-b border-slate-100 pb-1.5">
+              {medications.map((m) => (
+                <li key={m.id} className="text-sm flex items-center justify-between gap-2 border-b border-slate-100 pb-1.5">
                   <span className="font-medium text-slate-800">{m.name}</span>
-                  <span className="text-slate-500 text-xs">{m.doseMg} mg · {m.frequencyPerDay}×/{t({ es: 'día', en: 'day' })}{m.route ? ` · ${m.route}` : ''}</span>
+                  <span className="flex items-center gap-2">
+                    <span className="text-slate-500 text-xs">{m.doseMg} mg · {m.frequencyPerDay}×/{t({ es: 'día', en: 'day' })}{m.route ? ` · ${m.route}` : ''}</span>
+                    {canPrescribe && (
+                      <button
+                        onClick={() => discontinue.mutate(m.id)}
+                        disabled={discontinue.isPending}
+                        className="no-print p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
+                        title={t({ es: 'Suspender', en: 'Discontinue' })}
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </span>
                 </li>
               ))}
             </ul>
+          )}
+
+          {canPrescribe && (
+            <div className="no-print mt-3">
+              {!showRx ? (
+                <button onClick={() => setShowRx(true)} className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-accent hover:text-brand-accent-dark">
+                  <Plus className="w-3.5 h-3.5" /> {t({ es: 'Prescribir medicamento', en: 'Prescribe medication' })}
+                </button>
+              ) : (
+                <form onSubmit={submitRx} className="flex flex-wrap items-end gap-2 rounded-lg border border-brand-accent/20 bg-brand-accent/[0.03] p-2.5">
+                  <div className="flex flex-col">
+                    <label className="text-[10px] text-slate-400 mb-0.5">{t({ es: 'Código', en: 'Code' })}</label>
+                    <input value={rx.code} onChange={(e) => setRx({ ...rx, code: e.target.value })} placeholder="METFORMIN" className="w-28 text-sm border border-slate-300 rounded px-2 py-1" />
+                  </div>
+                  <div className="flex flex-col flex-1 min-w-[140px]">
+                    <label className="text-[10px] text-slate-400 mb-0.5">{t({ es: 'Nombre', en: 'Name' })}</label>
+                    <input value={rx.name} onChange={(e) => setRx({ ...rx, name: e.target.value })} placeholder="Metformina 850 mg" className="w-full text-sm border border-slate-300 rounded px-2 py-1" />
+                  </div>
+                  <div className="flex flex-col">
+                    <label className="text-[10px] text-slate-400 mb-0.5">{t({ es: 'Dosis (mg)', en: 'Dose (mg)' })}</label>
+                    <input type="number" min="1" value={rx.doseMg} onChange={(e) => setRx({ ...rx, doseMg: e.target.value })} className="w-20 text-sm border border-slate-300 rounded px-2 py-1" />
+                  </div>
+                  <div className="flex flex-col">
+                    <label className="text-[10px] text-slate-400 mb-0.5">{t({ es: 'Veces/día', en: 'Per day' })}</label>
+                    <input type="number" min="1" max="24" value={rx.frequencyPerDay} onChange={(e) => setRx({ ...rx, frequencyPerDay: e.target.value })} className="w-16 text-sm border border-slate-300 rounded px-2 py-1" />
+                  </div>
+                  <button type="submit" disabled={prescribe.isPending} className="btn-primary text-xs px-3 py-1.5 rounded-lg disabled:opacity-60">
+                    {prescribe.isPending ? '…' : t({ es: 'Prescribir', en: 'Prescribe' })}
+                  </button>
+                  <button type="button" onClick={() => setShowRx(false)} className="p-1.5 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
+                </form>
+              )}
+              <p className="text-[11px] text-slate-400 mt-1.5 flex items-center gap-1"><Pill className="w-3 h-3" /> {t({ es: 'Al prescribir se ejecuta la detección de conflictos automáticamente.', en: 'Prescribing runs conflict detection automatically.' })}</p>
+            </div>
           )}
         </Section>
 
