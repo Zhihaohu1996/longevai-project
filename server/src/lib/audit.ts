@@ -42,16 +42,14 @@ function computeHash(prevHash: string | null, entry: AuditEntry, at: Date): stri
   return createHash('sha256').update(canonical).digest('hex')
 }
 
-/**
- * Append one entry.
- *
- * KNOWN LIMITATION (accepted for the pilot, hardened in Week 3): two
- * concurrent writers can read the same `prevHash` and fork the chain. The
- * transaction narrows the window but does not close it. The Week-3 fix is a
- * single-writer queue or a row lock on the chain head. A fork is detectable by
- * the verifier below, which is what matters for now.
- */
-export async function appendAudit(entry: AuditEntry): Promise<void> {
+// Single-writer queue: every audit write is chained onto the previous one so
+// two concurrent callers can never read the same `prevHash` and fork the chain.
+// This closes the concurrency window the transaction alone only narrowed. (For
+// a multi-PROCESS deployment this becomes a DB row-lock on the chain head or a
+// dedicated writer; within one API process the promise chain is sufficient.)
+let writeQueue: Promise<unknown> = Promise.resolve()
+
+async function doAppend(entry: AuditEntry): Promise<void> {
   const at = new Date()
   try {
     await prisma.$transaction(async (tx) => {
@@ -80,11 +78,18 @@ export async function appendAudit(entry: AuditEntry): Promise<void> {
     })
   } catch (err) {
     // An audit write MUST NOT be silently dropped: if we cannot prove who did
-    // what, we are out of compliance. Surface it loudly. Week 3 adds an alert
-    // on this log line.
+    // what, we are out of compliance. Surface it loudly.
     logger.error({ err, action: entry.action, entityType: entry.entityType }, 'AUDIT WRITE FAILED')
     throw err
   }
+}
+
+/** Append one entry. Serialized through the single-writer queue above. */
+export async function appendAudit(entry: AuditEntry): Promise<void> {
+  const run = writeQueue.then(() => doAppend(entry))
+  // Keep the queue alive even if this write rejects (its caller still sees the error).
+  writeQueue = run.catch(() => undefined)
+  return run
 }
 
 /**

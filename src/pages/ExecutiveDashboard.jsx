@@ -1,5 +1,6 @@
 import { TrendingUp, TrendingDown, Minus, Users, Activity, AlertTriangle, ShieldCheck, Sparkles, ClipboardList, CalendarDays, Siren, Microscope, MessageSquare, Bot } from 'lucide-react'
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
+import { useNavigate } from 'react-router-dom'
 import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import OverviewPanel from '../components/OverviewPanel'
@@ -68,6 +69,7 @@ const TIMELINE_COLORS = {
 
 export default function ExecutiveDashboard({ onOpenCopilot }) {
   const { t } = useLanguage()
+  const navigate = useNavigate()
   const { overview } = useOverview()
   const useLive = flags.api.alerts && !flags.demoMode
 
@@ -119,6 +121,16 @@ export default function ExecutiveDashboard({ onOpenCopilot }) {
           same "who needs attention" picture as the care team, not a separate copy. */}
       {flags.api.alerts && !flags.demoMode && <OverviewPanel />}
       {flags.api.alerts && !flags.demoMode && <AlertsPanel />}
+      {useLive && (
+        <div className="flex justify-end">
+          <button
+            onClick={() => navigate('/audit')}
+            className="inline-flex items-center gap-2 text-[12px] font-medium text-brand-accent hover:text-brand-accent-dark transition-colors"
+          >
+            <ShieldCheck className="w-4 h-4" /> {t({ es: 'Bitácora de auditoría', en: 'Audit log' })}
+          </button>
+        </div>
+      )}
 
       {/* Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
