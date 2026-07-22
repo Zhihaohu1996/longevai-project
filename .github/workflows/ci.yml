@@ -1,0 +1,115 @@
+# CI — the three-layer test pyramid (unit → route integration → browser E2E)
+# plus lint/typecheck/build. Dormant until the branch is pushed to GitHub;
+# closes the Fase 0 DoD item "pipeline CI (lint + build + test)".
+#
+# Layout mirrors local dev exactly: MariaDB 11.4 (same image as
+# server/docker-compose.dev.yml), prisma migrate deploy + seed, then the same
+# npm scripts a developer runs.
+
+name: CI
+
+on:
+  push:
+    branches: ['main', 'feat/**']
+  pull_request:
+
+env:
+  # Throwaway CI database — synthetic seed data only.
+  DATABASE_URL: mysql://longevai:devpass@127.0.0.1:3307/longevai_ci
+  JWT_ACCESS_SECRET: ci-only-secret-not-production-0123456789abcdef01234567
+  JWT_REFRESH_SECRET: ci-only-refresh-not-production-0123456789abcdef0123456
+  APP_BASE_URL: http://localhost:5173
+  NODE_ENV: development
+  LOG_LEVEL: error
+
+jobs:
+  web:
+    name: Web — lint + build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  server:
+    name: Server — typecheck + unit + integration
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: devroot
+          MARIADB_DATABASE: longevai_ci
+          MARIADB_USER: longevai
+          MARIADB_PASSWORD: devpass
+        ports: ['3307:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=10
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: server/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npx prisma migrate deploy
+      - run: npm run db:seed
+      - name: Unit tests (pure modules)
+        run: npm test
+      - name: Route integration tests (RBAC/scoping boundaries)
+        run: npm run test:integration
+
+  e2e:
+    name: E2E — Playwright over the real stack
+    runs-on: ubuntu-latest
+    needs: [web, server]
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: devroot
+          MARIADB_DATABASE: longevai_ci
+          MARIADB_USER: longevai
+          MARIADB_PASSWORD: devpass
+        ports: ['3307:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci
+        working-directory: server
+      - run: npx prisma migrate deploy
+        working-directory: server
+      - run: npm run db:seed
+        working-directory: server
+      - name: Boot API + Vite in the background
+        run: |
+          (cd server && npx tsx src/index.ts &)
+          npm run dev &
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:3001/api/v1/health >/dev/null 2>&1 && api=1 || api=0
+            curl -sf http://localhost:5173/ >/dev/null 2>&1 && web=1 || web=0
+            [ "$api" = 1 ] && [ "$web" = 1 ] && exit 0
+            sleep 2
+          done
+          echo "stack did not come up"; exit 1
+      - name: Run Playwright (system Chrome channel)
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7
