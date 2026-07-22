@@ -1,9 +1,25 @@
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Printer, Loader2, ShieldAlert, AlertTriangle, Info } from 'lucide-react'
+import { ArrowLeft, Printer, Loader2, ShieldAlert, AlertTriangle, Info, Sparkles } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import { LogoMark } from '../components/Logo'
 import LanguageSelector from '../components/LanguageSelector'
 import { useResidentReport } from '../data/report'
+import { useResidentNarrative } from '../data/copilot'
+
+/** Render the AI narrative: paragraphs split on blank lines, **bold** inline,
+ *  and the trailing _italic_ disclaimer as a small muted note. */
+function renderNarrative(text) {
+  return text.split('\n\n').map((para, i) => {
+    const isNote = para.startsWith('_') && para.endsWith('_')
+    const clean = isNote ? para.slice(1, -1) : para
+    const parts = clean.split('**').map((seg, j) => (j % 2 === 1 ? <strong key={j}>{seg}</strong> : <span key={j}>{seg}</span>))
+    return isNote ? (
+      <p key={i} className="text-[11px] italic text-slate-400 mt-2">{parts}</p>
+    ) : (
+      <p key={i} className="text-sm leading-relaxed text-slate-700">{parts}</p>
+    )
+  })
+}
 
 const RISK = {
   GREEN: { es: 'Verde (estable)', en: 'Green (stable)', cls: 'text-emerald-700 bg-emerald-50 border-emerald-200' },
@@ -45,6 +61,7 @@ export default function ResidentReport() {
   const navigate = useNavigate()
   const { t, lang } = useLanguage()
   const { report, isLoading, isError } = useResidentReport(residentId)
+  const narrative = useResidentNarrative(residentId)
 
   const loc = lang === 'es' ? 'es-MX' : 'en-US'
   const fmtDate = (d) => new Date(d).toLocaleDateString(loc, { year: 'numeric', month: 'long', day: 'numeric' })
@@ -124,6 +141,28 @@ export default function ResidentReport() {
             {t({ es: 'Riesgo', en: 'Risk' })}: {t(risk)}
           </span>
         </div>
+
+        {/* AI-drafted clinical summary (hidden if the copilot is unavailable) */}
+        {(narrative.isLoading || narrative.data?.answer) && (
+          <section className="mt-6 break-inside-avoid rounded-xl border border-brand-accent/20 bg-brand-accent/[0.04] px-4 py-3">
+            <div className="flex items-center gap-2 mb-1.5">
+              <Sparkles className="w-4 h-4 text-brand-accent" />
+              <h2 className="text-[13px] font-bold uppercase tracking-wider text-brand-accent">
+                {t({ es: 'Resumen clínico', en: 'Clinical summary' })}
+              </h2>
+              <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded-full bg-brand-accent/10 text-brand-accent border border-brand-accent/20">
+                {narrative.data?.provider === 'claude' ? 'IA · Claude' : t({ es: 'IA', en: 'AI' })}
+              </span>
+            </div>
+            {narrative.isLoading ? (
+              <div className="flex items-center gap-2 text-sm text-slate-400">
+                <Loader2 className="w-4 h-4 animate-spin" /> {t({ es: 'Redactando resumen…', en: 'Drafting summary…' })}
+              </div>
+            ) : (
+              renderNarrative(narrative.data.answer)
+            )}
+          </section>
+        )}
 
         {/* Active alerts */}
         <Section title={t({ es: 'Alertas activas', en: 'Active alerts' })}>

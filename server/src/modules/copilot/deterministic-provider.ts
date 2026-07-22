@@ -157,6 +157,54 @@ function answerResident(ctx: CopilotContext): string {
   )
 }
 
+/** Flowing clinical-summary paragraph for a resident — used to draft the AI
+ *  narrative on the printable report. Prose, not the structured card. */
+function answerResidentNarrative(ctx: CopilotContext): string {
+  const r = ctx.resident!
+  const { lang } = ctx
+  const riskWord = L(
+    lang,
+    r.riskLevel === 'RED' ? 'alto' : r.riskLevel === 'YELLOW' ? 'de atención' : 'estable',
+    r.riskLevel === 'RED' ? 'high' : r.riskLevel === 'YELLOW' ? 'watch' : 'stable',
+  )
+  const room = r.room ? L(lang, `, Hab. ${r.room}`, `, Rm. ${r.room}`) : ''
+  const ageStr = r.age != null ? L(lang, `${r.age} años`, `${r.age} yrs`) : L(lang, 'edad no registrada', 'age not recorded')
+
+  const vitalsSentence =
+    r.vitals.length > 0
+      ? L(
+          lang,
+          `Sus signos vitales más recientes registran ${r.vitals.map((v) => `${vitalLabel(v.type, lang)} ${v.value} ${v.unit}`).join(', ')}.`,
+          `Latest vitals on record: ${r.vitals.map((v) => `${vitalLabel(v.type, lang)} ${v.value} ${v.unit}`).join(', ')}.`,
+        )
+      : L(lang, 'No hay signos vitales recientes registrados.', 'No recent vitals on record.')
+
+  const mealSentence =
+    r.mealAveragePct != null
+      ? L(
+          lang,
+          `La adherencia media a comidas es del ${r.mealAveragePct}%${r.mealAveragePct < 70 ? ' (por debajo del objetivo del 70%)' : ''}.`,
+          `Average meal adherence is ${r.mealAveragePct}%${r.mealAveragePct < 70 ? ' (below the 70% target)' : ''}.`,
+        )
+      : L(lang, 'No se cuenta con datos de adherencia a comidas.', 'No meal-adherence data available.')
+
+  const nA = r.alerts.length
+  const alertsSentence =
+    nA > 0
+      ? L(
+          lang,
+          `Presenta ${nA} alerta${nA === 1 ? '' : 's'} de coordinación activa${nA === 1 ? '' : 's'}: ${r.alerts.map((a) => a.title).join('; ')}.`,
+          `There ${nA === 1 ? 'is' : 'are'} ${nA} active coordination alert${nA === 1 ? '' : 's'}: ${r.alerts.map((a) => a.title).join('; ')}.`,
+        )
+      : L(lang, 'No presenta alertas de coordinación activas.', 'No active coordination alerts.')
+
+  return L(
+    lang,
+    `${r.displayName} (${ageStr}${room}) se encuentra en un nivel de riesgo ${riskWord}. ${vitalsSentence} ${mealSentence} ${alertsSentence}\n\n_Resumen asistido por IA a partir de datos en vivo; de carácter informativo y sujeto a validación clínica._`,
+    `${r.displayName} (${ageStr}${room}) is at ${riskWord} risk. ${vitalsSentence} ${mealSentence} ${alertsSentence}\n\n_AI-assisted summary from live data; informational only and subject to clinical validation._`,
+  )
+}
+
 function answerFallback(ctx: CopilotContext): string {
   const { lang } = ctx
   return L(
@@ -169,14 +217,17 @@ function answerFallback(ctx: CopilotContext): string {
 const RE_RISK = /(riesgo|risk|prioridad|priorit|urgen|crític|critic|atenci|attention)/i
 const RE_SUMMARY = /(resumen|summary|hoy|today|d[íi]a|overview|panorama|estado general|status)/i
 const RE_PLAN = /(plan|intervenci|intervention|recomend|recommend|siguiente|next step|qu[ée] hago)/i
+// A resident-scoped "draft me a summary" — returns prose, not the structured card.
+const RE_NARRATIVE = /(redacta|narrativa|narrative|informe|resumen cl[íi]nico|clinical summary|draft|para el reporte|for the report)/i
 
 export class DeterministicProvider implements CopilotProvider {
   readonly name = 'deterministic' as const
 
   answer(question: string, ctx: CopilotContext): Promise<CopilotAnswer> {
-    // A resident-scoped question always gets the resident-focused read.
+    // A resident-scoped question always gets the resident-focused read —
+    // prose when a narrative was asked for (the report), the card otherwise.
     let text: string
-    if (ctx.resident) text = answerResident(ctx)
+    if (ctx.resident) text = RE_NARRATIVE.test(question) ? answerResidentNarrative(ctx) : answerResident(ctx)
     else if (RE_PLAN.test(question)) text = answerPlan(ctx)
     else if (RE_RISK.test(question)) text = answerRisk(ctx)
     else if (RE_SUMMARY.test(question)) text = answerSummary(ctx)
