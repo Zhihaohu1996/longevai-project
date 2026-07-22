@@ -12,6 +12,9 @@ import {
     CalendarDays, UserCircle, Pencil, GraduationCap, Briefcase, Building2, Globe, Phone, Mail, Save
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { flags } from '../lib/config'
+import AssessmentPanel from '../components/AssessmentPanel'
+import { useAlertNotifications } from '../data/notifications'
 
 
 /* ================================================================
@@ -355,6 +358,11 @@ export default function PsychologistDashboard() {
     const dateLocale = lang === 'es' ? 'es-MX' : 'en-US'
     const whoqolChartData = data.whoqol.map(d => ({ ...d, domain: t(DOMAIN_LABELS[d.domain] || { es: d.domain, en: d.domain }) }))
 
+    /* Live layer (same gating convention as the other migrated dashboards):
+       real assessment charts + the bell showing real coordination alerts. */
+    const useLive = flags.api.alerts && !flags.demoMode
+    const alertNotifs = useAlertNotifications()
+
     return (
         <DashboardShell
             roleId="psychologist"
@@ -362,7 +370,7 @@ export default function PsychologistDashboard() {
             title={t({ es: 'Monitoreo Emocional y Progreso Terapéutico', en: 'Emotional Monitoring & Therapeutic Progress' })}
             activeSection={activeSection}
             onSectionChange={setActiveSection}
-            notifications={PSY_ALERTS.map(a => ({ ...a, area: t(a.area), message: t(a.message), time: t(a.time) }))}
+            notifications={useLive ? alertNotifs : PSY_ALERTS.map(a => ({ ...a, area: t(a.area), message: t(a.message), time: t(a.time) }))}
         >
             {/* Date bar */}
             <div className="flex items-center justify-between glass-card px-5 py-3 mb-6">
@@ -464,6 +472,8 @@ export default function PsychologistDashboard() {
             {/* ── SECTION: GDS TRAJECTORY ── */}
             {activeSection === 'gds' && (
                 <div className="space-y-6">
+                    {/* REAL data first: the DB series (same one the copilot reads). */}
+                    {useLive && <AssessmentPanel show="gds" />}
                     <SectionCard title={t({ es: 'Trayectoria del puntaje GDS', en: 'GDS Score Trajectory' })} icon={TrendingDown} subtitle={selectedResident.name + ' -- ' + data.gdsHistory.length + ' ' + t({ es: 'evaluaciones', en: 'assessments' })}>
                         <div className="h-64">
                             <ResponsiveContainer width="100%" height="100%">
@@ -528,6 +538,8 @@ export default function PsychologistDashboard() {
             {/* ── SECTION: WHOQOL SCORE ── */}
             {activeSection === 'whoqol' && (
                 <div className="space-y-6">
+                    {/* REAL data first: latest WHOQOL domains from the DB. */}
+                    {useLive && <AssessmentPanel show="whoqol" />}
                     <SectionCard title={t({ es: 'Puntaje de bienestar WHOQOL', en: 'WHOQOL Wellbeing Score' })} icon={Flower2} subtitle={selectedResident.name + ' -- ' + t({ es: 'evaluación de 4 dominios', en: '4-domain assessment' })}>
                         <div className="h-72">
                             <ResponsiveContainer width="100%" height="100%">

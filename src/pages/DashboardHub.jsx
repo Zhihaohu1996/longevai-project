@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom'
-import { LogOut, Users } from 'lucide-react'
+import { LogOut, Users, ShieldCheck } from 'lucide-react'
 import { RoleIcon } from '../components/RoleIcons'
 import { LogoMark } from '../components/Logo'
 import { useLanguage } from '../i18n/LanguageContext'
@@ -49,13 +49,22 @@ export default function DashboardHub() {
                     <div className="flex items-center gap-3">
                         <LanguageSelector variant="dark" />
                         {isOwner && (
-                            <button
-                                onClick={() => navigate('/admin/users')}
-                                className="flex items-center gap-2 px-4 py-2 bg-brand-accent/20 hover:bg-brand-accent/30 border border-brand-accent/30 rounded-xl text-white/80 hover:text-white text-sm transition-all"
-                            >
-                                <Users className="w-4 h-4" />
-                                {t({ es: 'Usuarios', en: 'Users' })}
-                            </button>
+                            <>
+                                <button
+                                    onClick={() => navigate('/admin/users')}
+                                    className="flex items-center gap-2 px-4 py-2 bg-brand-accent/20 hover:bg-brand-accent/30 border border-brand-accent/30 rounded-xl text-white/80 hover:text-white text-sm transition-all"
+                                >
+                                    <Users className="w-4 h-4" />
+                                    {t({ es: 'Usuarios', en: 'Users' })}
+                                </button>
+                                <button
+                                    onClick={() => navigate('/audit')}
+                                    className="flex items-center gap-2 px-4 py-2 bg-white/[0.07] hover:bg-white/[0.12] border border-white/10 rounded-xl text-white/60 hover:text-white text-sm transition-all"
+                                >
+                                    <ShieldCheck className="w-4 h-4" />
+                                    {t({ es: 'Bitácora', en: 'Audit log' })}
+                                </button>
+                            </>
                         )}
                         <button
                             onClick={handleLogout}
