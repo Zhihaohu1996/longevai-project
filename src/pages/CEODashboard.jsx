@@ -12,6 +12,7 @@ import Programs from './Programs'
 import Insights from './Insights'
 import Reports from './Reports'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useRealtime } from '../data/realtime'
 
 export default function CEODashboard() {
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -21,6 +22,9 @@ export default function CEODashboard() {
     const [segment, setSegment] = useState('geri')
     const navigate = useNavigate()
     const { t } = useLanguage()
+
+    // Live cross-role alert propagation (falls back to polling if the stream drops).
+    useRealtime()
 
     const PAGE_TITLES = {
         executive: { title: t({ es: 'Panel Ejecutivo', en: 'Executive Dashboard' }), subtitle: t({ es: 'Amatista Life · Residencia Geriátrica San Ángel · T1 2025', en: 'Amatista Life · Geriatric Residence San Angel · Q1 2025' }) },

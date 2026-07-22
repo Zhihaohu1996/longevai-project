@@ -18,6 +18,7 @@ import { RoleIcon } from './RoleIcons'
 import { LogoMark } from './Logo'
 import { useLanguage } from '../i18n/LanguageContext'
 import { useAuth } from '../auth/AuthContext'
+import { useRealtime } from '../data/realtime'
 import LanguageSelector from './LanguageSelector'
 import CopilotPanel from './CopilotPanel'
 
@@ -322,6 +323,9 @@ export default function DashboardShell({ roleId, roleTag, title, tagline, childr
     const [dismissedNotifs, setDismissedNotifs] = useState([])
     const [copilotOpen, setCopilotOpen] = useState(false)
     const showCopilot = COPILOT_ROLES.has(roleId)
+
+    // Live cross-role alert propagation (falls back to polling if the stream drops).
+    useRealtime()
 
     const activeNotifications = notifications.filter(n => !dismissedNotifs.includes(n.id))
     const notifCount = activeNotifications.length

@@ -7,6 +7,7 @@
 import { AuditAction, AlertStatus, AlertArea, AlertSeverity, Prisma, type Role } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
 import { appendAudit } from '../../lib/audit.js'
+import { publishAlertsRaised } from '../../lib/events.js'
 import { buildResidentContext } from './context.js'
 import { evaluateRules } from './rules.js'
 import { renderAlertText } from './messages.js'
@@ -111,6 +112,11 @@ export async function evaluateAndPersistAlerts(
 
     created.push(row)
   }
+
+  // Push a realtime nudge so a conflict raised by one role surfaces on the
+  // others' panels without waiting for the 60s poll. Fire-and-forget; the
+  // alert is already safely persisted regardless of who is listening.
+  publishAlertsRaised(orgId, residentId, created.length)
 
   return { created, duplicatesSkipped }
 }
