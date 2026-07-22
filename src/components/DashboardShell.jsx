@@ -12,13 +12,22 @@ import {
     Clock, Clipboard, UserCheck, Stethoscope,
     DollarSign, PieChart, Receipt, Calculator,
     Heart, Smile, Camera, Send, Shield,
-    AlertCircle, Info, CheckCircle2
+    AlertCircle, Info, CheckCircle2, Sparkles
 } from 'lucide-react'
 import { RoleIcon } from './RoleIcons'
 import { LogoMark } from './Logo'
 import { useLanguage } from '../i18n/LanguageContext'
 import { useAuth } from '../auth/AuthContext'
 import LanguageSelector from './LanguageSelector'
+import CopilotPanel from './CopilotPanel'
+
+// Roles that get the clinical-coordination Copilot in their top bar. Family and
+// patient portals are deliberately excluded — the copilot reads across the whole
+// facility, which those scoped roles must never see.
+const COPILOT_ROLES = new Set([
+    'gerontologist', 'geriatrician', 'family-doctor',
+    'nursing', 'psychologist', 'physiotherapist', 'nutritionist',
+])
 
 function useRoleNav() {
     const { t } = useLanguage()
@@ -311,6 +320,8 @@ export default function DashboardShell({ roleId, roleTag, title, tagline, childr
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
     const [notifOpen, setNotifOpen] = useState(false)
     const [dismissedNotifs, setDismissedNotifs] = useState([])
+    const [copilotOpen, setCopilotOpen] = useState(false)
+    const showCopilot = COPILOT_ROLES.has(roleId)
 
     const activeNotifications = notifications.filter(n => !dismissedNotifs.includes(n.id))
     const notifCount = activeNotifications.length
@@ -480,6 +491,18 @@ export default function DashboardShell({ roleId, roleTag, title, tagline, childr
                     {/* Language Selector */}
                     <LanguageSelector variant="light" />
 
+                    {/* AI Copilot — clinical/coordination roles only */}
+                    {showCopilot && (
+                        <button
+                            onClick={() => setCopilotOpen(true)}
+                            className="btn-primary flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium"
+                            title={t({ es: 'Copiloto IA', en: 'AI Copilot' })}
+                        >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">{t({ es: 'Copiloto', en: 'Copilot' })}</span>
+                        </button>
+                    )}
+
                     {/* Notifications */}
                     <div className="relative">
                         <button
@@ -607,6 +630,11 @@ export default function DashboardShell({ roleId, roleTag, title, tagline, childr
                     </div>
                 </main>
             </div>
+
+            {/* AI Copilot slide-over — shared across clinical role dashboards */}
+            {showCopilot && (
+                <CopilotPanel open={copilotOpen} onClose={() => setCopilotOpen(false)} />
+            )}
         </div>
     )
 }
