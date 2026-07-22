@@ -21,7 +21,8 @@
     "db:wipe": "tsx scripts/db-wipe.ts",
     "db:reset": "prisma migrate reset --force --skip-seed && npm run db:seed",
     "migration:preview": "prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "demo:reset": "npm run db:wipe -- --yes && npm run db:seed && tsx scripts/demo-evaluate.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -34,11 +35,13 @@
     "@prisma/client": "^6.3.1",
     "fastify": "^5.2.1",
     "jose": "^6.0.8",
+    "pdfkit": "^0.19.1",
     "pino": "^9.6.0",
     "zod": "^3.24.2"
   },
   "devDependencies": {
     "@types/node": "^22.13.4",
+    "@types/pdfkit": "^0.17.6",
     "pino-pretty": "^13.0.0",
     "prisma": "^6.3.1",
     "tsx": "^4.19.2",

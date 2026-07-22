@@ -29,6 +29,7 @@ const TABLES = [
   'alerts',
   'incidents',
   'assessments',
+  'notes',
   'medications',
   'meal_adherence',
   'consents',
