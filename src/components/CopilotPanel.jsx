@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { X, Sparkles, Send, Zap } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { useCopilot } from '../data/copilot'
+import { flags } from '../lib/config'
 
 const INITIAL_MESSAGES = [
   {
     role: 'ai',
     text: {
-      es: '¡Buenos días, Dra. García! He analizado los datos de la mañana. **3 residentes requieren atención prioritaria** esta semana. ¿En qué puedo ayudarle?',
-      en: "Good morning, Dr. García! I have analyzed this morning's data. **3 residents require priority attention** this week. How can I help you?"
+      es: 'Hola, soy el Copiloto de LongevAi. Analizo los datos **en vivo** de residentes y alertas. Pregúnteme por el **riesgo** de hoy, un **resumen** operativo o un **residente** en específico.',
+      en: "Hi, I'm the LongevAi Copilot. I analyze **live** resident and alert data. Ask me about today's **risk**, an operational **summary**, or a specific **resident**."
     },
-    time: '8:30 AM'
+    time: ''
   }
 ]
 
@@ -20,28 +22,37 @@ const QUICK_PROMPTS = [
   { es: 'Estado de protocolos', en: 'Protocol status' },
 ]
 
-export default function CopilotPanel({ open, onClose }) {
+export default function CopilotPanel({ open, onClose, residentId }) {
   const { t } = useLanguage()
+  const copilot = useCopilot()
   const [messages, setMessages] = useState(INITIAL_MESSAGES)
   const [input, setInput] = useState('')
   const [typing, setTyping] = useState(false)
 
-  const sendMessage = (text) => {
-    if (!text.trim()) return
-    const userMsg = { role: 'user', text, time: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) }
-    setMessages(prev => [...prev, userMsg])
+  const now = () => new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+
+  const sendMessage = async (text) => {
+    if (!text.trim() || typing) return
+    setMessages(prev => [...prev, { role: 'user', text, time: now() }])
     setInput('')
     setTyping(true)
 
-    setTimeout(() => {
-      const aiResponse = {
-        role: 'ai',
-        text: generateResponse(text),
-        time: new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+    try {
+      // Real backend, grounded in live data. Deterministic explainer answers
+      // until an ANTHROPIC_API_KEY makes it live Claude — same endpoint either way.
+      if (flags.api.copilot) {
+        const res = await copilot.mutateAsync({ question: text, residentId })
+        setMessages(prev => [...prev, { role: 'ai', text: res.answer, time: now(), provider: res.provider }])
+      } else {
+        // Offline / flag-off: the scripted sample so the panel is never dead.
+        await new Promise(r => setTimeout(r, 900))
+        setMessages(prev => [...prev, { role: 'ai', text: t(generateResponse(text)), time: now() }])
       }
-      setMessages(prev => [...prev, aiResponse])
+    } catch {
+      setMessages(prev => [...prev, { role: 'ai', text: t(generateResponse(text)), time: now() }])
+    } finally {
       setTyping(false)
-    }, 1500)
+    }
   }
 
   const generateResponse = (query) => {
