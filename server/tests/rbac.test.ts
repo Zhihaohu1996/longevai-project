@@ -182,6 +182,24 @@ describe('medications — prescribing', () => {
   })
 })
 
+describe('team notes', () => {
+  it('every clinical role (incl. specialists + nursing) may write a note', () => {
+    for (const role of [
+      Role.GERONTOLOGIST, Role.GERIATRICIAN, Role.FAMILY_DOCTOR,
+      Role.PSYCHOLOGIST, Role.PHYSIOTHERAPIST, Role.NUTRITIONIST, Role.NURSE,
+    ]) {
+      expect(can(role, 'note:write')).toBe(true)
+    }
+  })
+  it('CEO reads notes but does not write; kitchen/family never see them', () => {
+    expect(can(Role.CEO, 'note:read')).toBe(true)
+    expect(can(Role.CEO, 'note:write')).toBe(false)
+    for (const role of [Role.CHEF, Role.FAMILY, Role.RESIDENT]) {
+      expect(can(role, 'note:read')).toBe(false)
+    }
+  })
+})
+
 describe('consent capture (LFPDPPP)', () => {
   it('only OWNER + coordinator (gerontologist) may record/revoke consent', () => {
     expect(can(Role.OWNER, 'consent:write')).toBe(true)

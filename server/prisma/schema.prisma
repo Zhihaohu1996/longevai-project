@@ -137,6 +137,17 @@ enum IncidentStatus {
   RESOLVED
 }
 
+// Which discipline authored a team note (drives the colored tag in the UI).
+enum NoteArea {
+  CLINICAL
+  PSYCH
+  PHYSIO
+  NUTRITION
+  NURSING
+  COORDINATION
+  GENERAL
+}
+
 // Standardized geriatric assessment scales. `score` is the primary number;
 // scale-specific sub-scores (e.g. WHOQOL domains) live in the JSON `detail`.
 enum AssessmentType {
@@ -267,6 +278,7 @@ model Resident {
   alerts        Alert[]
   incidents     Incident[]
   assessments   Assessment[]
+  teamNotes     Note[]
 
   @@index([orgId, riskLevel])
   @@index([orgId, isSynthetic])
@@ -451,6 +463,25 @@ model Assessment {
   @@index([residentId, type, assessedAt])
   @@index([orgId, type])
   @@map("assessments")
+}
+
+// A shared, append-only team note on a resident — how a specialist's
+// observation reaches the rest of the care team (replaces the per-dashboard
+// localStorage notes). Free text as entered; the discipline is tagged via area.
+model Note {
+  id         String   @id @default(cuid())
+  orgId      String
+  residentId String
+  authorId   String?
+  area       NoteArea @default(GENERAL)
+  body       String   @db.Text
+  createdAt  DateTime @default(now())
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@index([residentId, createdAt])
+  @@index([orgId, area])
+  @@map("notes")
 }
 
 // ---------------------------------------------------------------------------

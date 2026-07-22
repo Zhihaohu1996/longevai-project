@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
   PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType, MealType,
-  IncidentType, IncidentSeverity, IncidentStatus, AssessmentType,
+  IncidentType, IncidentSeverity, IncidentStatus, AssessmentType, NoteArea,
 } from '@prisma/client'
 import { hashPassword } from '../src/modules/auth/password.js'
 
@@ -324,6 +324,29 @@ async function main(): Promise<void> {
 
     await prisma.assessment.createMany({ data: rows })
     console.log(`  ${rows.length} assessments (GDS trajectory + WHOQOL + Barthel + TUG)`)
+  }
+
+  // --- Team notes (Week 2 / Fase 2) — cross-discipline observations --------
+  const existingNotes = await prisma.note.count()
+  if (existingNotes === 0) {
+    const daysAgo = (n: number) => {
+      const d = new Date()
+      d.setUTCDate(d.getUTCDate() - n)
+      d.setUTCHours(10, 0, 0, 0)
+      return d
+    }
+    const elena = createdResidents[0]!
+    const rosa = createdResidents[1]!
+    const miguel = createdResidents[2]!
+    await prisma.note.createMany({
+      data: [
+        { orgId: org.id, residentId: miguel, area: NoteArea.NURSING, authorId: nurseId, body: 'Rechazó parte del desayuno; se ofreció colación a media mañana. Ánimo estable.', createdAt: daysAgo(1) },
+        { orgId: org.id, residentId: miguel, area: NoteArea.CLINICAL, authorId: users.get(Role.GERIATRICIAN)!, body: 'Vigilar glucemia por dosis de metformina con baja ingesta. Revisión conjunta con Nutrición.', createdAt: daysAgo(1) },
+        { orgId: org.id, residentId: elena, area: NoteArea.PSYCH, authorId: users.get(Role.PSYCHOLOGIST)!, body: 'Sesión individual: mejor participación social esta semana. Continuar enfoque actual.', createdAt: daysAgo(2) },
+        { orgId: org.id, residentId: rosa, area: NoteArea.PHYSIO, authorId: users.get(Role.PHYSIOTHERAPIST)!, body: 'Marcha estable; sin incidentes de equilibrio. Progresar rutina de fuerza.', createdAt: daysAgo(3) },
+      ],
+    })
+    console.log('  4 team notes')
   }
 
   // --- Family access: Jane sees ONLY Elena ---------------------------------

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Printer, Loader2, ShieldAlert, AlertTriangle, Info, Sparkles, Mail, Check, Send, Pill, Plus, X } from 'lucide-react'
+import { ArrowLeft, Printer, Loader2, ShieldAlert, AlertTriangle, Info, Sparkles, Mail, Check, Send, Pill, Plus, X, MessageSquare } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import { useAuth } from '../auth/AuthContext'
 import { LogoMark } from '../components/Logo'
@@ -8,6 +8,17 @@ import LanguageSelector from '../components/LanguageSelector'
 import { useResidentReport, useSendReport, useReportDeliveries } from '../data/report'
 import { useResidentNarrative } from '../data/copilot'
 import { useResidentMedications, usePrescribeMedication, useDiscontinueMedication } from '../data/medications'
+import { useResidentNotes, useAddNote } from '../data/notes'
+
+const NOTE_AREA = {
+  CLINICAL: { es: 'Clínico', en: 'Clinical', cls: 'bg-violet-50 text-violet-700 border-violet-200' },
+  PSYCH: { es: 'Psicología', en: 'Psychology', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+  PHYSIO: { es: 'Fisioterapia', en: 'Physiotherapy', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
+  NUTRITION: { es: 'Nutrición', en: 'Nutrition', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  NURSING: { es: 'Enfermería', en: 'Nursing', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+  COORDINATION: { es: 'Coordinación', en: 'Coordination', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  GENERAL: { es: 'General', en: 'General', cls: 'bg-slate-50 text-slate-600 border-slate-200' },
+}
 
 /** Render the AI narrative: paragraphs split on blank lines, **bold** inline,
  *  and the trailing _italic_ disclaimer as a small muted note. */
@@ -74,6 +85,20 @@ export default function ResidentReport() {
   const discontinue = useDiscontinueMedication(residentId)
   const [rx, setRx] = useState({ code: '', name: '', doseMg: '', frequencyPerDay: '1' })
   const [showRx, setShowRx] = useState(false)
+
+  const canNote = has('note:write')
+  const { notes } = useResidentNotes(residentId)
+  const addNote = useAddNote(residentId)
+  const [noteDraft, setNoteDraft] = useState({ area: 'CLINICAL', body: '' })
+
+  const submitNote = (e) => {
+    e.preventDefault()
+    if (!noteDraft.body.trim()) return
+    addNote.mutate(
+      { area: noteDraft.area, body: noteDraft.body.trim() },
+      { onSuccess: () => setNoteDraft({ area: noteDraft.area, body: '' }) },
+    )
+  }
 
   const submitRx = (e) => {
     e.preventDefault()
@@ -339,6 +364,55 @@ export default function ResidentReport() {
             </div>
           )}
         </Section>
+
+        {/* Team notes (cross-discipline; the add form is screen-only) */}
+        {(notes.length > 0 || canNote) && (
+          <Section title={t({ es: 'Notas del equipo', en: 'Team notes' })}>
+            {notes.length === 0 ? (
+              <p className="text-sm text-slate-500">{t({ es: 'Sin notas.', en: 'No notes.' })}</p>
+            ) : (
+              <ul className="flex flex-col gap-2">
+                {notes.map((n) => {
+                  const area = NOTE_AREA[n.area] ?? NOTE_AREA.GENERAL
+                  return (
+                    <li key={n.id} className="border-b border-slate-100 pb-2">
+                      <div className="flex items-center gap-2 mb-0.5">
+                        <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border ${area.cls}`}>{t(area)}</span>
+                        <span className="text-[11px] text-slate-500">{n.authorName ?? t({ es: 'Sistema', en: 'System' })}</span>
+                        <span className="text-[11px] text-slate-400 ml-auto">{fmtDate(n.createdAt)}</span>
+                      </div>
+                      <p className="text-sm text-slate-700 leading-relaxed">{n.body}</p>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+
+            {canNote && (
+              <form onSubmit={submitNote} className="no-print mt-3 rounded-lg border border-brand-accent/20 bg-brand-accent/[0.03] p-2.5">
+                <div className="flex items-center gap-2 mb-2">
+                  <MessageSquare className="w-3.5 h-3.5 text-brand-accent" />
+                  <span className="text-xs font-semibold text-brand-dark">{t({ es: 'Agregar nota', en: 'Add note' })}</span>
+                  <select value={noteDraft.area} onChange={(e) => setNoteDraft({ ...noteDraft, area: e.target.value })} className="ml-auto text-xs border border-slate-300 rounded px-2 py-1 bg-white">
+                    {Object.keys(NOTE_AREA).map((k) => <option key={k} value={k}>{t(NOTE_AREA[k])}</option>)}
+                  </select>
+                </div>
+                <textarea
+                  value={noteDraft.body}
+                  onChange={(e) => setNoteDraft({ ...noteDraft, body: e.target.value })}
+                  rows={2}
+                  placeholder={t({ es: 'Observación para el equipo…', en: 'Observation for the team…' })}
+                  className="w-full text-sm border border-slate-300 rounded px-2 py-1.5 resize-y"
+                />
+                <div className="flex justify-end mt-2">
+                  <button type="submit" disabled={addNote.isPending} className="btn-primary text-xs px-3 py-1.5 rounded-lg disabled:opacity-60">
+                    {addNote.isPending ? '…' : t({ es: 'Guardar nota', en: 'Save note' })}
+                  </button>
+                </div>
+              </form>
+            )}
+          </Section>
+        )}
 
         {/* Family delivery history (screen only — not part of the printed report) */}
         {deliveries.length > 0 && (

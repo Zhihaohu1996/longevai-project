@@ -17,6 +17,7 @@ import { mealRoutes } from './modules/meals/meals.routes.js'
 import { medicationRoutes } from './modules/medications/medications.routes.js'
 import { incidentRoutes } from './modules/incidents/incidents.routes.js'
 import { assessmentRoutes } from './modules/assessments/assessments.routes.js'
+import { noteRoutes } from './modules/notes/notes.routes.js'
 import { consentRoutes } from './modules/consents/consents.routes.js'
 import { auditRoutes } from './modules/audit/audit.routes.js'
 import { overviewRoutes } from './modules/overview/overview.routes.js'
@@ -100,6 +101,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       await v1.register(medicationRoutes)
       await v1.register(incidentRoutes)
       await v1.register(assessmentRoutes)
+      await v1.register(noteRoutes)
       await v1.register(consentRoutes)
       await v1.register(auditRoutes)
       await v1.register(overviewRoutes)

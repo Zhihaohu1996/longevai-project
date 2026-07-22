@@ -88,11 +88,12 @@ describe('FAMILY — the PHI boundary that leaked', () => {
     expect(await status(cookies.family, 'POST', `/residents/${elenaId}/report/send`, { recipientEmail: 'x@y.test' })).toBe(403)
     expect(await status(cookies.family, 'GET', `/residents/${elenaId}/report/deliveries`)).toBe(403)
   })
-  it('cannot subscribe to the alert stream, or read alerts/incidents/meds/assessments/consents', async () => {
+  it('cannot subscribe to the alert stream, or read alerts/incidents/meds/assessments/consents/notes', async () => {
     expect(await status(cookies.family, 'GET', '/events')).toBe(403)
     expect(await status(cookies.family, 'GET', '/alerts')).toBe(403)
     expect(await status(cookies.family, 'GET', `/residents/${elenaId}/medications`)).toBe(403)
     expect(await status(cookies.family, 'GET', `/residents/${elenaId}/consents`)).toBe(403)
+    expect(await status(cookies.family, 'GET', `/residents/${elenaId}/notes`)).toBe(403)
   })
   it('cannot reach admin or audit', async () => {
     expect(await status(cookies.family, 'GET', '/users')).toBe(403)
@@ -159,8 +160,9 @@ describe('OWNER — the only admin', () => {
 })
 
 describe('PSYCHOLOGIST — reads clinical context, cannot prescribe', () => {
-  it('reads the report but cannot write a medication', async () => {
+  it('reads the report + team notes but cannot write a medication', async () => {
     expect(await status(cookies.psicologo, 'GET', `/residents/${miguelId}/report`)).toBe(200)
+    expect(await status(cookies.psicologo, 'GET', `/residents/${miguelId}/notes`)).toBe(200)
     expect(await status(cookies.psicologo, 'POST', `/residents/${miguelId}/medications`, { code: 'X', name: 'X', doseMg: 1, frequencyPerDay: 1 })).toBe(403)
   })
 })
