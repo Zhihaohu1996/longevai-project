@@ -34,6 +34,9 @@ export const PERMISSIONS = [
   'incident:read',
   'incident:write',
 
+  'assessment:read',
+  'assessment:write',
+
   'finance:read',
   'finance:write',
 
@@ -51,28 +54,29 @@ export const RESIDENT_SCOPED_ROLES: ReadonlySet<Role> = new Set([Role.FAMILY, Ro
 // Alerts are the cross-role backbone: every clinical reader sees them, so a
 // conflict raised in one discipline surfaces on the others' panels. Meal-intake
 // reads travel with the clinical context too (low intake drives conflicts).
-const CLINICAL_READER: Permission[] = ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read']
+const CLINICAL_READER: Permission[] = ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read', 'assessment:read']
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // Bootstrap/admin. The only role that may create staff accounts.
   [Role.OWNER]: [...PERMISSIONS],
 
   // Reads org-wide aggregates + cross-role alerts. Deliberately read-only.
-  [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read', 'finance:read', 'audit:read'],
+  [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read', 'assessment:read', 'finance:read', 'audit:read'],
 
   // Coordinates the whole care team.
-  [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write', 'alert:write', 'incident:write'],
+  [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write'],
 
   // Deepest clinical authority.
-  [Role.GERIATRICIAN]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write', 'incident:write'],
+  [Role.GERIATRICIAN]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write'],
 
-  [Role.FAMILY_DOCTOR]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write', 'incident:write'],
+  [Role.FAMILY_DOCTOR]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write'],
 
-  // Specialists: read resident context + alerts, write within their own domain.
-  [Role.PSYCHOLOGIST]: [...CLINICAL_READER],
-  [Role.PHYSIOTHERAPIST]: [...CLINICAL_READER, 'vitals:write'],
+  // Specialists: read resident context + alerts, write within their own domain
+  // (their assessments — GDS/WHOQOL for psychology, TUG for physio, BMI for nutrition).
+  [Role.PSYCHOLOGIST]: [...CLINICAL_READER, 'assessment:write'],
+  [Role.PHYSIOTHERAPIST]: [...CLINICAL_READER, 'vitals:write', 'assessment:write'],
   // Nutrition owns meal-adherence data.
-  [Role.NUTRITIONIST]: [...CLINICAL_READER, 'vitals:write', 'meal:write'],
+  [Role.NUTRITIONIST]: [...CLINICAL_READER, 'vitals:write', 'meal:write', 'assessment:write'],
 
   // Kitchen. No clinical record access — menus/allergens + who is/ isn't eating.
   [Role.CHEF]: ['org:read', 'resident:read', 'meal:read'],

@@ -137,6 +137,17 @@ enum IncidentStatus {
   RESOLVED
 }
 
+// Standardized geriatric assessment scales. `score` is the primary number;
+// scale-specific sub-scores (e.g. WHOQOL domains) live in the JSON `detail`.
+enum AssessmentType {
+  BARTHEL // ADL independence, 0..100 (higher = more independent)
+  GDS // Geriatric Depression Scale, 0..15 (higher = more depressed)
+  WHOQOL // Quality of life, 0..100 overall + domain sub-scores
+  TUG // Timed Up and Go, seconds (higher = worse mobility)
+  MMSE // Mini-Mental State Exam, 0..30 (lower = more impairment)
+  BMI // Body Mass Index
+}
+
 // ---------------------------------------------------------------------------
 // Tenancy & identity
 // ---------------------------------------------------------------------------
@@ -255,6 +266,7 @@ model Resident {
   mealAdherence MealAdherence[]
   alerts        Alert[]
   incidents     Incident[]
+  assessments   Assessment[]
 
   @@index([orgId, riskLevel])
   @@index([orgId, isSynthetic])
@@ -410,6 +422,28 @@ model Incident {
   @@index([orgId, status, occurredAt])
   @@index([residentId, occurredAt])
   @@map("incidents")
+}
+
+// A point-in-time standardized assessment (Barthel, GDS, WHOQOL, TUG, MMSE,
+// BMI). Kept as a time series so a dashboard can plot a resident's trajectory.
+// `score` is the headline number; `detail` carries scale-specific sub-scores.
+model Assessment {
+  id           String         @id @default(cuid())
+  orgId        String
+  residentId   String
+  type         AssessmentType
+  score        Decimal        @db.Decimal(8, 2)
+  detail       Json?
+  assessedById String?
+  assessedAt   DateTime
+  note         String?        @db.VarChar(500)
+  createdAt    DateTime       @default(now())
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@index([residentId, type, assessedAt])
+  @@index([orgId, type])
+  @@map("assessments")
 }
 
 // ---------------------------------------------------------------------------

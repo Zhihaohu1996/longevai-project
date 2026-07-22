@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import {
   PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType, MealType,
-  IncidentType, IncidentSeverity, IncidentStatus,
+  IncidentType, IncidentSeverity, IncidentStatus, AssessmentType,
 } from '@prisma/client'
 import { hashPassword } from '../src/modules/auth/password.js'
 
@@ -263,6 +263,65 @@ async function main(): Promise<void> {
       ],
     })
     console.log('  3 incidents (fall/skin/behavioral)')
+  }
+
+  // --- Assessments (Week 2) — GDS trajectory + WHOQOL + Barthel + TUG -------
+  // Deterministic values so a wipe+reseed reproduces identical charts.
+  const existingAssessments = await prisma.assessment.count()
+  if (existingAssessments === 0) {
+    const psychId = users.get(Role.PSYCHOLOGIST)!
+    const geriatraId = users.get(Role.GERIATRICIAN)!
+    const physioId = users.get(Role.PHYSIOTHERAPIST)!
+    const weeksAgo = (n: number) => {
+      const d = new Date()
+      d.setUTCDate(d.getUTCDate() - n * 7)
+      d.setUTCHours(10, 0, 0, 0)
+      return d
+    }
+    const elena = createdResidents[0]!
+    const rosa = createdResidents[1]!
+    const miguel = createdResidents[2]!
+
+    const rows: Array<{
+      orgId: string; residentId: string; type: AssessmentType; score: number
+      detail?: object; assessedAt: Date; assessedById: string
+    }> = []
+
+    // GDS (0..15, higher = worse): 8 weekly points, gently improving under care.
+    const gdsTracks = [
+      { id: elena, start: 6, end: 4 },
+      { id: rosa, start: 8, end: 5 },
+      { id: miguel, start: 11, end: 9 },
+    ]
+    for (const trk of gdsTracks) {
+      for (let w = 7; w >= 0; w--) {
+        const progress = (7 - w) / 7
+        const score = Math.round(trk.start + (trk.end - trk.start) * progress)
+        rows.push({ orgId: org.id, residentId: trk.id, type: AssessmentType.GDS, score, assessedAt: weeksAgo(w), assessedById: psychId })
+      }
+    }
+
+    // WHOQOL (0..100 overall + four domains).
+    const whoqol = [
+      { id: elena, d: { physical: 68, psychological: 72, social: 65, environment: 74 } },
+      { id: rosa, d: { physical: 60, psychological: 58, social: 52, environment: 70 } },
+      { id: miguel, d: { physical: 45, psychological: 50, social: 48, environment: 62 } },
+    ]
+    for (const q of whoqol) {
+      const overall = Math.round((q.d.physical + q.d.psychological + q.d.social + q.d.environment) / 4)
+      rows.push({ orgId: org.id, residentId: q.id, type: AssessmentType.WHOQOL, score: overall, detail: q.d, assessedAt: weeksAgo(1), assessedById: psychId })
+    }
+
+    // Barthel (0..100 ADL independence) + TUG (seconds, higher = worse mobility).
+    const barthel: Record<string, number> = { [elena]: 85, [rosa]: 70, [miguel]: 55 }
+    const tug: Record<string, number> = { [elena]: 12, [rosa]: 16, [miguel]: 22 }
+    for (const id of createdResidents) {
+      rows.push({ orgId: org.id, residentId: id, type: AssessmentType.BARTHEL, score: barthel[id]!, assessedAt: weeksAgo(1), assessedById: geriatraId })
+      rows.push({ orgId: org.id, residentId: id, type: AssessmentType.TUG, score: tug[id]!, assessedAt: weeksAgo(1), assessedById: physioId })
+    }
+
+    await prisma.assessment.createMany({ data: rows })
+    console.log(`  ${rows.length} assessments (GDS trajectory + WHOQOL + Barthel + TUG)`)
   }
 
   // --- Family access: Jane sees ONLY Elena ---------------------------------

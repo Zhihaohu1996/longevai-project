@@ -133,6 +133,31 @@ describe('incidents — human-reported safety events', () => {
   })
 })
 
+describe('assessments — standardized geriatric scales', () => {
+  it('assessing clinicians can record assessments', () => {
+    for (const role of [
+      Role.GERONTOLOGIST, Role.GERIATRICIAN, Role.FAMILY_DOCTOR,
+      Role.PSYCHOLOGIST, Role.PHYSIOTHERAPIST, Role.NUTRITIONIST,
+    ]) {
+      expect(can(role, 'assessment:write')).toBe(true)
+    }
+  })
+  it('every clinical reader plus the CEO can READ assessments', () => {
+    for (const role of [Role.CEO, Role.NURSE, Role.PSYCHOLOGIST, Role.GERIATRICIAN]) {
+      expect(can(role, 'assessment:read')).toBe(true)
+    }
+  })
+  it('the kitchen and family/resident never see assessments', () => {
+    for (const role of [Role.CHEF, Role.FAMILY, Role.RESIDENT]) {
+      expect(can(role, 'assessment:read')).toBe(false)
+    }
+  })
+  it('the CEO and nurses read assessments but do not author them', () => {
+    expect(can(Role.CEO, 'assessment:write')).toBe(false)
+    expect(can(Role.NURSE, 'assessment:write')).toBe(false)
+  })
+})
+
 describe('meal adherence', () => {
   it('nursing and nutrition record intake', () => {
     expect(can(Role.NURSE, 'meal:write')).toBe(true)
