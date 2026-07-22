@@ -27,6 +27,8 @@ const prisma = new PrismaClient()
 const TABLES = [
   'audit_logs',
   'alerts',
+  'incidents',
+  'assessments',
   'medications',
   'meal_adherence',
   'consents',

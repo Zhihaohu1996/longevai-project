@@ -133,6 +133,32 @@ describe('incidents — human-reported safety events', () => {
   })
 })
 
+describe('staff-only clinical surfaces — the family-safe boundary', () => {
+  // These two gates ARE the PHI boundary: the copilot's org context names every
+  // at-risk resident, and the report carries raw alerts/vitals/med doses. A
+  // FAMILY/RESIDENT user gets the curated wellness view instead; the CHEF gets
+  // neither.
+  it('FAMILY, RESIDENT and CHEF can never use the copilot', () => {
+    for (const role of [Role.FAMILY, Role.RESIDENT, Role.CHEF]) {
+      expect(can(role, 'copilot:ask')).toBe(false)
+    }
+  })
+  it('FAMILY, RESIDENT and CHEF can never read the clinical report', () => {
+    for (const role of [Role.FAMILY, Role.RESIDENT, Role.CHEF]) {
+      expect(can(role, 'report:read')).toBe(false)
+    }
+  })
+  it('every clinical reader plus the CEO holds both', () => {
+    for (const role of [
+      Role.CEO, Role.GERONTOLOGIST, Role.GERIATRICIAN, Role.FAMILY_DOCTOR,
+      Role.PSYCHOLOGIST, Role.PHYSIOTHERAPIST, Role.NUTRITIONIST, Role.NURSE,
+    ]) {
+      expect(can(role, 'copilot:ask')).toBe(true)
+      expect(can(role, 'report:read')).toBe(true)
+    }
+  })
+})
+
 describe('assessments — standardized geriatric scales', () => {
   it('assessing clinicians can record assessments', () => {
     for (const role of [

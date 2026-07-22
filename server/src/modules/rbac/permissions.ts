@@ -37,6 +37,13 @@ export const PERMISSIONS = [
   'assessment:read',
   'assessment:write',
 
+  // Staff-only surfaces. FAMILY/RESIDENT hold resident:read for their OWN
+  // record, but must never reach the clinical report or the org-grounded
+  // copilot — those reveal raw alerts/vitals/meds the family-safe wellness
+  // boundary deliberately withholds.
+  'report:read',
+  'copilot:ask',
+
   'finance:read',
   'finance:write',
 
@@ -54,14 +61,14 @@ export const RESIDENT_SCOPED_ROLES: ReadonlySet<Role> = new Set([Role.FAMILY, Ro
 // Alerts are the cross-role backbone: every clinical reader sees them, so a
 // conflict raised in one discipline surfaces on the others' panels. Meal-intake
 // reads travel with the clinical context too (low intake drives conflicts).
-const CLINICAL_READER: Permission[] = ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read', 'assessment:read']
+const CLINICAL_READER: Permission[] = ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read', 'assessment:read', 'report:read', 'copilot:ask']
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // Bootstrap/admin. The only role that may create staff accounts.
   [Role.OWNER]: [...PERMISSIONS],
 
   // Reads org-wide aggregates + cross-role alerts. Deliberately read-only.
-  [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read', 'assessment:read', 'finance:read', 'audit:read'],
+  [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read', 'assessment:read', 'report:read', 'copilot:ask', 'finance:read', 'audit:read'],
 
   // Coordinates the whole care team.
   [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write'],

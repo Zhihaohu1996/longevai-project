@@ -9,9 +9,10 @@ import type { Lang } from './types.js'
 
 /**
  * Copilot — the AI assistant endpoint (roadmap Fase 3). Grounds every answer in
- * live resident/alert data. Gated by `resident:read` (every clinical reader +
- * the CEO), and by resident scope when a question is about one resident, so a
- * family member could never use it to read outside their relative.
+ * live resident/alert data. Gated by `copilot:ask` — a STAFF-ONLY permission:
+ * the org-grounded context names every at-risk resident, so FAMILY/RESIDENT
+ * (who hold resident:read for their own record) and CHEF must never reach it.
+ * Resident scope is still asserted when a question targets one resident.
  *
  * Audited as a READ: we log WHO asked and which provider answered — never the
  * question text or the clinical values (metadata is field-names only).
@@ -28,13 +29,13 @@ export async function copilotRoutes(app: FastifyInstance): Promise<void> {
   // fallback is answering — no secrets, just the provider name.
   app.get(
     '/copilot/status',
-    { preHandler: [requireAuth, requirePermission('resident:read')] },
+    { preHandler: [requireAuth, requirePermission('copilot:ask')] },
     async () => ({ provider: activeProviderName() }),
   )
 
   app.post(
     '/copilot/ask',
-    { preHandler: [requireAuth, requirePermission('resident:read')] },
+    { preHandler: [requireAuth, requirePermission('copilot:ask')] },
     async (req) => {
       const { question, residentId, lang } = AskBody.parse(req.body)
       const user = req.user!

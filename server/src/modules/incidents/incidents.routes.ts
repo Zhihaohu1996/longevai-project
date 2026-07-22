@@ -20,12 +20,21 @@ import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/g
 const ResidentParam = z.object({ residentId: z.string().min(1).max(40) })
 const IncidentParam = z.object({ id: z.string().min(1).max(40) })
 
+const CLOCK_SKEW_MS = 5 * 60 * 1000
+
 const CreateBody = z.object({
   type: z.nativeEnum(IncidentType),
   severity: z.nativeEnum(IncidentSeverity),
   description: z.string().min(1).max(2000),
   location: z.string().max(120).optional(),
-  occurredAt: z.coerce.date().optional(),
+  // A safety event is reported after it happened: never in the future (a
+  // phantom 2035 incident would pin the top of the queue forever) and never
+  // outside the DB's plausible range (a 0500-01-01 typo must 400, not 500).
+  occurredAt: z.coerce
+    .date()
+    .refine((d) => d.getTime() <= Date.now() + CLOCK_SKEW_MS, 'occurredAt cannot be in the future')
+    .refine((d) => d >= new Date('2000-01-01'), 'occurredAt is implausibly old')
+    .optional(),
 })
 
 const PatchBody = z
@@ -180,6 +189,12 @@ export async function incidentRoutes(app: FastifyInstance): Promise<void> {
       if (body.status === IncidentStatus.RESOLVED) {
         data.resolvedById = user.id
         data.resolvedAt = new Date()
+      } else if (body.status) {
+        // Re-opened (or back to reviewing): stale resolution fields would
+        // misrepresent an unresolved event as handled.
+        data.resolvedById = null
+        data.resolvedAt = null
+        if (body.resolution === undefined) data.resolution = null
       }
 
       const updated = await prisma.incident.update({ where: { id }, data, select: INCIDENT_SELECT })

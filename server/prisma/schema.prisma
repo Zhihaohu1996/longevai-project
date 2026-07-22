@@ -389,8 +389,15 @@ model Alert {
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
+  // DB-enforced idempotency: `${orgId}:${residentId}:${ruleCode}` while OPEN,
+  // NULL once the alert leaves OPEN. Two concurrent evaluations can both pass
+  // the app-level dup check, but only one insert survives the unique index —
+  // the loser is counted as a duplicate, never shown twice on a dashboard.
+  openKey String? @db.VarChar(140)
+
   resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
 
+  @@unique([openKey])
   @@index([orgId, status, severity])
   @@index([residentId, status])
   @@map("alerts")

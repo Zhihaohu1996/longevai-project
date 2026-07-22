@@ -29,6 +29,8 @@ export interface AuditEntry {
 }
 
 function computeHash(prevHash: string | null, entry: AuditEntry, at: Date): string {
+  // EVERY persisted column participates: a row where any field — including
+  // actorRole, ip or userAgent — is edited after the fact breaks the chain.
   const canonical = JSON.stringify({
     prevHash,
     at: at.toISOString(),
@@ -37,7 +39,10 @@ function computeHash(prevHash: string | null, entry: AuditEntry, at: Date): stri
     entityType: entry.entityType,
     entityId: entry.entityId ?? null,
     actorUserId: entry.actorUserId ?? null,
+    actorRole: entry.actorRole ?? null,
     metadata: entry.metadata ?? null,
+    ip: entry.ip ?? null,
+    userAgent: entry.userAgent ?? null,
   })
   return createHash('sha256').update(canonical).digest('hex')
 }
@@ -50,14 +55,17 @@ function computeHash(prevHash: string | null, entry: AuditEntry, at: Date): stri
 let writeQueue: Promise<unknown> = Promise.resolve()
 
 async function doAppend(entry: AuditEntry): Promise<void> {
-  const at = new Date()
   try {
     await prisma.$transaction(async (tx) => {
       const prev = await tx.auditLog.findFirst({
         where: { orgId: entry.orgId },
         orderBy: { at: 'desc' },
-        select: { hash: true },
+        select: { hash: true, at: true },
       })
+      // Strictly-increasing `at`: two writes inside the same millisecond would
+      // make the verifier's order-by ambiguous and falsely report a break, so
+      // each row is stamped at least 1ms after its predecessor.
+      const at = new Date(Math.max(Date.now(), prev ? prev.at.getTime() + 1 : 0))
       const prevHash = prev?.hash ?? null
       await tx.auditLog.create({
         data: {
@@ -112,7 +120,10 @@ export async function verifyAuditChain(orgId: string): Promise<{ ok: boolean; br
         entityType: row.entityType,
         entityId: row.entityId ?? undefined,
         actorUserId: row.actorUserId ?? undefined,
+        actorRole: row.actorRole ?? undefined,
         metadata: (row.metadata as Prisma.InputJsonValue) ?? undefined,
+        ip: row.ip ?? undefined,
+        userAgent: row.userAgent ?? undefined,
       },
       row.at,
     )

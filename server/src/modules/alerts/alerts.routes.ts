@@ -104,7 +104,9 @@ export async function alertRoutes(app: FastifyInstance): Promise<void> {
       })
       if (!existing) throw notFound('Alert not found')
 
-      const data: Prisma.AlertUpdateInput = { status }
+      // Leaving OPEN frees the uniqueness slot so a future evaluation may
+      // legitimately raise the same rule again for this resident.
+      const data: Prisma.AlertUpdateInput = { status, openKey: null }
       if (status === AlertStatus.ACKNOWLEDGED) {
         data.acknowledgedById = user.id
         data.acknowledgedAt = new Date()

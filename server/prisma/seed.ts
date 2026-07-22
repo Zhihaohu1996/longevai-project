@@ -162,8 +162,9 @@ async function main(): Promise<void> {
     // so the conflict engine flags a SECOND resident — a WARNING, distinct from
     // Miguel's CRITICAL — making the "needs attention" view feel alive.
     const elenaId = createdResidents[0]!
-    const recent = new Date()
-    recent.setUTCHours(12, 0, 0, 0)
+    // Two hours ago: always "recent", never a future timestamp (fixing the
+    // old setUTCHours(12) which produced a future reading before noon UTC).
+    const recent = new Date(Date.now() - 2 * 3_600_000)
     await prisma.vitalSign.create({
       data: { orgId: org.id, residentId: elenaId, type: VitalType.GLUCOSE, value: 62, unit: 'mg/dL', measuredAt: recent, recordedById: nurseId },
     })

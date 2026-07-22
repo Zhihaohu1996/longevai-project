@@ -6,6 +6,7 @@ import { appendAudit } from '../../lib/audit.js'
 import { notFound, badRequest } from '../../lib/errors.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
 import { ALERT_SELECT, toAlertDTO } from '../alerts/service.js'
+import { latestVitalsPerType } from '../../lib/latest.js'
 import { sendMail, listDeliveries, activeMailProvider } from '../../lib/mailer/index.js'
 
 /**
@@ -17,7 +18,6 @@ import { sendMail, listDeliveries, activeMailProvider } from '../../lib/mailer/i
 
 const ResidentParam = z.object({ residentId: z.string().min(1).max(40) })
 
-const VITALS_SCAN = 60
 const MEALS_RECENT = 12
 
 function ageFrom(birthDate: Date): number {
@@ -90,9 +90,12 @@ function buildFamilySummary(
 }
 
 export async function reportRoutes(app: FastifyInstance): Promise<void> {
+  // Staff-only: the report carries raw alerts/evidence, vitals values and
+  // medication doses — exactly what the family-safe wellness boundary withholds
+  // from FAMILY/RESIDENT users (they get GET /residents/:id/wellness instead).
   app.get(
     '/residents/:residentId/report',
-    { preHandler: [requireAuth, requirePermission('resident:read')] },
+    { preHandler: [requireAuth, requirePermission('report:read')] },
     async (req) => {
       const { residentId } = ResidentParam.parse(req.params)
       const user = req.user!
@@ -107,13 +110,10 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
       })
       if (!resident) throw notFound('Resident not found')
 
-      const [vitalRows, meals, medications, alertRows] = await Promise.all([
-        prisma.vitalSign.findMany({
-          where: { residentId, orgId: user.orgId },
-          orderBy: { measuredAt: 'desc' },
-          take: VITALS_SCAN,
-          select: { type: true, value: true, unit: true, measuredAt: true },
-        }),
+      const [vitals, meals, medications, alertRows] = await Promise.all([
+        // Exact latest reading per type — a frequently-recorded vital can no
+        // longer evict another type's current value from the report.
+        latestVitalsPerType(user.orgId, residentId),
         prisma.mealAdherence.findMany({
           where: { residentId, orgId: user.orgId },
           orderBy: { date: 'desc' },
@@ -130,16 +130,6 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
           select: ALERT_SELECT,
         }),
       ])
-
-      // Latest reading per vital type.
-      const latest = new Map<string, (typeof vitalRows)[number]>()
-      for (const v of vitalRows) if (!latest.has(v.type)) latest.set(v.type, v)
-      const vitals = [...latest.values()].map((v) => ({
-        type: v.type,
-        value: v.value.toNumber(),
-        unit: v.unit,
-        measuredAt: v.measuredAt,
-      }))
 
       const avgAdherence =
         meals.length > 0
@@ -193,9 +183,11 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
 
   // SEND — deliver a family-safe wellbeing summary to the resident's relatives
   // (or an explicit recipient). Writes to the outbox until SMTP is configured.
+  // Staff-only (report:read): a FAMILY user must not be able to mail summaries
+  // to arbitrary addresses.
   app.post(
     '/residents/:residentId/report/send',
-    { preHandler: [requireAuth, requirePermission('resident:read')] },
+    { preHandler: [requireAuth, requirePermission('report:read')] },
     async (req) => {
       const { residentId } = ResidentParam.parse(req.params)
       const { recipientEmail, note } = SendBody.parse(req.body ?? {})
@@ -208,21 +200,29 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
       })
       if (!resident) throw notFound('Resident not found')
 
-      // Resolve the recipient: an explicit address, else the linked family
-      // members. Never send a resident's summary to an unrelated inbox.
-      let toEmail = recipientEmail
-      let lang: 'es' | 'en' = user.language === 'EN' ? 'en' : 'es'
-      if (!toEmail) {
+      // Resolve recipients: an explicit address, else EVERY linked family
+      // member (each in their own language) — one relative must not silently
+      // shadow another. Never send a resident's summary to an unrelated inbox.
+      let recipients: Array<{ email: string; lang: 'es' | 'en' }>
+      if (recipientEmail) {
+        // If the address belongs to a known user, honor THEIR language;
+        // otherwise default to the org locale (es-MX), not the sender's UI.
+        const known = await prisma.user.findFirst({
+          where: { email: recipientEmail, orgId: user.orgId },
+          select: { language: true },
+        })
+        recipients = [{ email: recipientEmail, lang: known?.language === 'EN' ? 'en' : 'es' }]
+      } else {
         const links = await prisma.residentAccess.findMany({ where: { residentId }, select: { userId: true } })
         const family = await prisma.user.findMany({
           where: { id: { in: links.map((l) => l.userId) }, orgId: user.orgId, role: Role.FAMILY, isActive: true },
+          orderBy: { createdAt: 'asc' },
           select: { email: true, language: true },
         })
         if (family.length === 0) {
           throw badRequest('No family recipient linked to this resident; pass recipientEmail explicitly.')
         }
-        toEmail = family[0]!.email
-        lang = family[0]!.language === 'EN' ? 'en' : 'es'
+        recipients = family.map((f) => ({ email: f.email, lang: f.language === 'EN' ? 'en' : 'es' }))
       }
 
       const meals = await prisma.mealAdherence.findMany({
@@ -233,34 +233,48 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
       })
       const mealAvg = meals.length > 0 ? Math.round(meals.reduce((a, m) => a + m.percent, 0) / meals.length) : null
 
-      const { subject, text } = buildFamilySummary(resident, mealAvg, lang, note)
-      const delivery = await sendMail(
-        user.orgId,
-        { to: toEmail, subject, text, meta: { residentId, kind: 'family-wellbeing' } },
-        user.id,
-      )
+      const sent = []
+      for (const r of recipients) {
+        const { subject, text } = buildFamilySummary(resident, mealAvg, r.lang, note)
+        const delivery = await sendMail(
+          user.orgId,
+          { to: r.email, subject, text, meta: { residentId, kind: 'family-wellbeing' } },
+          user.id,
+        )
 
-      await appendAudit({
-        orgId: user.orgId,
-        action: AuditAction.EXPORT,
-        entityType: 'ReportDelivery',
-        entityId: delivery.id,
-        actorUserId: user.id,
-        actorRole: user.role,
-        // Recipient + provider only — never the summary contents.
-        metadata: { residentId, to: toEmail, provider: delivery.provider },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
-      })
+        await appendAudit({
+          orgId: user.orgId,
+          action: AuditAction.EXPORT,
+          entityType: 'ReportDelivery',
+          entityId: delivery.id,
+          actorUserId: user.id,
+          actorRole: user.role,
+          // Provider + resident linkage only — the recipient address is
+          // itself personal data and lives in the delivery record, not here.
+          metadata: { residentId, provider: delivery.provider },
+          ip: req.ip,
+          userAgent: req.headers['user-agent'],
+        })
 
-      return delivery
+        // Never expose the server filesystem path to the client.
+        sent.push({
+          id: delivery.id,
+          to: delivery.to,
+          subject: delivery.subject,
+          status: delivery.status,
+          provider: delivery.provider,
+          sentAt: delivery.sentAt,
+        })
+      }
+
+      return { sent }
     },
   )
 
   // LIST — delivery history for a resident (what was sent, when, to whom).
   app.get(
     '/residents/:residentId/report/deliveries',
-    { preHandler: [requireAuth, requirePermission('resident:read')] },
+    { preHandler: [requireAuth, requirePermission('report:read')] },
     async (req) => {
       const { residentId } = ResidentParam.parse(req.params)
       const user = req.user!

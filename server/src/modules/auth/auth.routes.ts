@@ -13,8 +13,10 @@ import {
   hashRefreshToken,
   signResetToken,
   verifyResetToken,
+  resetTokenMatchesPassword,
   ttlToMs,
 } from './tokens.js'
+import { logger } from '../../lib/logger.js'
 import { ACCESS_COOKIE, REFRESH_COOKIE, requireAuth } from '../rbac/guard.js'
 import { permissionsFor } from '../rbac/permissions.js'
 
@@ -185,21 +187,29 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post('/auth/logout', async (req, reply) => {
     const presented = req.cookies?.[REFRESH_COOKIE]
     if (presented) {
+      // Resolve the actor from the refresh-token row: this route has no
+      // requireAuth (an expired access token must still be able to log out),
+      // so req.user is never set here — the token row is the source of truth.
+      const stored = await prisma.refreshToken.findUnique({
+        where: { tokenHash: hashRefreshToken(presented) },
+        select: { userId: true, user: { select: { orgId: true, role: true } } },
+      })
       await prisma.refreshToken.updateMany({
         where: { tokenHash: hashRefreshToken(presented), revokedAt: null },
         data: { revokedAt: new Date() },
       })
-    }
-    if (req.user) {
-      await appendAudit({
-        orgId: req.user.orgId,
-        action: AuditAction.LOGOUT,
-        entityType: 'User',
-        entityId: req.user.id,
-        actorUserId: req.user.id,
-        actorRole: req.user.role,
-        ip: req.ip,
-      })
+      if (stored) {
+        await appendAudit({
+          orgId: stored.user.orgId,
+          action: AuditAction.LOGOUT,
+          entityType: 'User',
+          entityId: stored.userId,
+          actorUserId: stored.userId,
+          actorRole: stored.user.role,
+          ip: req.ip,
+          userAgent: req.headers['user-agent'],
+        })
+      }
     }
     clearAuthCookies(reply)
     return { ok: true }
@@ -209,62 +219,78 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
    * Request a password reset. ALWAYS returns ok — never reveal whether an email
    * exists (account enumeration defence). If the user exists, a reset link is
    * mailed (to the outbox until SMTP is configured).
+   *
+   * The mail + audit work runs AFTER the response, fire-and-forget: login's
+   * dummy-hash trick keeps timing uniform there, and doing the JWT signing,
+   * outbox write and audit transaction inline here would reintroduce the very
+   * timing oracle it defends against. Failures are logged loudly, never lost.
    */
   app.post('/auth/forgot-password', async (req) => {
     const { email } = ForgotBody.parse(req.body)
     const user = await prisma.user.findFirst({
       where: { email, isActive: true },
-      select: { id: true, orgId: true, email: true, fullName: true, language: true },
+      select: { id: true, orgId: true, email: true, fullName: true, language: true, passwordHash: true },
     })
 
     if (user) {
-      const token = await signResetToken(user.id)
-      const appUrl = (req.headers.origin as string) ?? 'http://localhost:5173'
-      const link = `${appUrl}/reset-password?token=${token}`
-      const es = user.language === 'ES'
-      await sendMail(
-        user.orgId,
-        {
-          to: user.email,
-          subject: es ? 'Restablecer su contraseña — LongevAi' : 'Reset your password — LongevAi',
-          text: es
-            ? `Hola ${user.fullName},\n\nRecibimos una solicitud para restablecer su contraseña. Abra el siguiente enlace (válido por 30 minutos):\n\n${link}\n\nSi usted no lo solicitó, ignore este correo; su contraseña no cambiará.\n\n— Equipo LongevAi`
-            : `Hi ${user.fullName},\n\nWe received a request to reset your password. Open the link below (valid for 30 minutes):\n\n${link}\n\nIf you didn't request this, ignore this email; your password won't change.\n\n— LongevAi Team`,
-          meta: { kind: 'password-reset', userId: user.id },
-        },
-        null,
-      )
-      await appendAudit({
-        orgId: user.orgId,
-        action: AuditAction.UPDATE,
-        entityType: 'PasswordReset',
-        entityId: user.id,
-        actorUserId: user.id,
-        metadata: { stage: 'requested' },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
+      const ip = req.ip
+      const userAgent = req.headers['user-agent']
+      void (async () => {
+        // Bound to the current password hash: single-use by construction.
+        const token = await signResetToken(user.id, user.passwordHash)
+        // Link base comes ONLY from validated env — never from request headers.
+        const link = `${env.APP_BASE_URL}/reset-password?token=${token}`
+        const es = user.language === 'ES'
+        await sendMail(
+          user.orgId,
+          {
+            to: user.email,
+            subject: es ? 'Restablecer su contraseña — LongevAi' : 'Reset your password — LongevAi',
+            text: es
+              ? `Hola ${user.fullName},\n\nRecibimos una solicitud para restablecer su contraseña. Abra el siguiente enlace (válido por 30 minutos):\n\n${link}\n\nSi usted no lo solicitó, ignore este correo; su contraseña no cambiará.\n\n— Equipo LongevAi`
+              : `Hi ${user.fullName},\n\nWe received a request to reset your password. Open the link below (valid for 30 minutes):\n\n${link}\n\nIf you didn't request this, ignore this email; your password won't change.\n\n— LongevAi Team`,
+            meta: { kind: 'password-reset', userId: user.id },
+          },
+          null,
+        )
+        await appendAudit({
+          orgId: user.orgId,
+          action: AuditAction.UPDATE,
+          entityType: 'PasswordReset',
+          entityId: user.id,
+          actorUserId: user.id,
+          metadata: { stage: 'requested' },
+          ip,
+          userAgent,
+        })
+      })().catch((err) => {
+        logger.error({ err, userId: user.id }, 'PASSWORD RESET MAIL/AUDIT FAILED')
       })
     }
 
     return { ok: true }
   })
 
-  /** Complete a password reset with the token from the email. */
+  /** Complete a password reset with the token from the email. Single-use: the
+   *  token is bound to the password hash it was issued against, so once ANY
+   *  reset (or password change) lands, replaying the same link is rejected. */
   app.post('/auth/reset-password', async (req) => {
     const { token, password } = ResetBody.parse(req.body)
 
-    let userId: string
+    let claims: { userId: string; pv: string }
     try {
-      userId = await verifyResetToken(token)
+      claims = await verifyResetToken(token)
     } catch {
       throw unauthorized('Invalid or expired reset link')
     }
 
     const user = await prisma.user.findFirst({
-      where: { id: userId, isActive: true },
-      select: { id: true, orgId: true, role: true },
+      where: { id: claims.userId, isActive: true },
+      select: { id: true, orgId: true, role: true, passwordHash: true },
     })
-    if (!user) throw unauthorized('Invalid or expired reset link')
+    if (!user || !resetTokenMatchesPassword(claims.pv, user.passwordHash)) {
+      throw unauthorized('Invalid or expired reset link')
+    }
 
     const passwordHash = await hashPassword(password)
     await prisma.user.update({ where: { id: user.id }, data: { passwordHash } })

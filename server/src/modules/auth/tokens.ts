@@ -57,12 +57,19 @@ export async function verifyAccessToken(token: string): Promise<AccessClaims> {
 
 /**
  * Password-reset token — a short-lived (30m) JWT with its OWN audience, so an
- * access token can never be replayed as a reset token or vice-versa. Stateless:
- * no DB row; single-use in practice because completing a reset revokes the
- * user's sessions (an attacker replaying it just re-sets the same password).
+ * access token can never be replayed as a reset token or vice-versa.
+ *
+ * SINGLE-USE without a DB table: the token embeds a fingerprint of the user's
+ * CURRENT password hash (`pv`). Completing a reset changes the hash, so the
+ * same token can never verify again — replaying it (from a mail log, proxy
+ * log, or the outbox file) after the legitimate reset is rejected outright.
  */
-export async function signResetToken(userId: string): Promise<string> {
-  return new SignJWT({ purpose: 'password-reset' })
+function passwordFingerprint(passwordHash: string): string {
+  return createHash('sha256').update(passwordHash).digest('hex').slice(0, 16)
+}
+
+export async function signResetToken(userId: string, currentPasswordHash: string): Promise<string> {
+  return new SignJWT({ purpose: 'password-reset', pv: passwordFingerprint(currentPasswordHash) })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(userId)
     .setIssuedAt()
@@ -72,16 +79,25 @@ export async function signResetToken(userId: string): Promise<string> {
     .sign(accessSecret)
 }
 
-/** Verify a reset token; returns the user id. Throws if invalid/expired. */
-export async function verifyResetToken(token: string): Promise<string> {
+/**
+ * Verify a reset token's signature/audience/expiry and return its claims. The
+ * caller must then check `resetTokenMatchesPassword` against the user's CURRENT
+ * hash — that comparison is what makes the token single-use.
+ */
+export async function verifyResetToken(token: string): Promise<{ userId: string; pv: string }> {
   const { payload } = await jwtVerify(token, accessSecret, {
     issuer: 'longevai-api',
     audience: 'longevai-reset',
   })
-  if (!payload.sub || payload.purpose !== 'password-reset') {
+  if (!payload.sub || payload.purpose !== 'password-reset' || typeof payload.pv !== 'string') {
     throw new Error('Malformed reset token')
   }
-  return payload.sub
+  return { userId: payload.sub, pv: payload.pv }
+}
+
+/** False once the password has changed since the token was issued (= used). */
+export function resetTokenMatchesPassword(pv: string, currentPasswordHash: string): boolean {
+  return pv === passwordFingerprint(currentPasswordHash)
 }
 
 /** A new opaque refresh token. Return this to the client exactly once. */

@@ -15,14 +15,42 @@ import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/g
 
 const ResidentParam = z.object({ residentId: z.string().min(1).max(40) })
 
-const CreateBody = z.object({
-  type: z.nativeEnum(AssessmentType),
-  score: z.number().finite(),
-  // Sub-scores, e.g. WHOQOL { physical, psychological, social, environment }.
-  detail: z.record(z.string(), z.number()).optional(),
-  assessedAt: z.coerce.date().optional(),
-  note: z.string().max(500).optional(),
-})
+/** Clinically valid score range per scale — a Barthel of 4000 or an MMSE of
+ *  -50 is a data-entry error, not a reading, and must never reach a chart. */
+const SCORE_RANGE: Record<AssessmentType, [number, number]> = {
+  [AssessmentType.BARTHEL]: [0, 100],
+  [AssessmentType.GDS]: [0, 15],
+  [AssessmentType.WHOQOL]: [0, 100],
+  [AssessmentType.TUG]: [0, 600], // seconds
+  [AssessmentType.MMSE]: [0, 30],
+  [AssessmentType.BMI]: [5, 100],
+}
+
+const CLOCK_SKEW_MS = 5 * 60 * 1000
+
+const CreateBody = z
+  .object({
+    type: z.nativeEnum(AssessmentType),
+    score: z.number().finite(),
+    // Sub-scores, e.g. WHOQOL { physical, psychological, social, environment }.
+    detail: z.record(z.string(), z.number().finite().min(-1000).max(10000)).optional(),
+    assessedAt: z.coerce.date().optional(),
+    note: z.string().max(500).optional(),
+  })
+  .superRefine((b, ctx) => {
+    const [min, max] = SCORE_RANGE[b.type]
+    if (b.score < min || b.score > max) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['score'], message: `${b.type} score must be between ${min} and ${max}` })
+    }
+    if (b.assessedAt) {
+      if (b.assessedAt.getTime() > Date.now() + CLOCK_SKEW_MS) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['assessedAt'], message: 'assessedAt cannot be in the future' })
+      }
+      if (b.assessedAt < new Date('2000-01-01')) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['assessedAt'], message: 'assessedAt is implausibly old' })
+      }
+    }
+  })
 
 const ListQuery = z.object({
   type: z.nativeEnum(AssessmentType).optional(),
@@ -117,12 +145,16 @@ export async function assessmentRoutes(app: FastifyInstance): Promise<void> {
       const where: Prisma.AssessmentWhereInput = { residentId, orgId: user.orgId }
       if (type) where.type = type
 
+      // Always window on the NEWEST rows — `asc + take` alone would return the
+      // oldest N and silently drop the most recent points once a series grows
+      // past the window. Fetch newest-first, then flip for chronological order.
       const rows = await prisma.assessment.findMany({
         where,
-        orderBy: { assessedAt: order },
+        orderBy: { assessedAt: 'desc' },
         take,
         select: SELECT,
       })
+      if (order === 'asc') rows.reverse()
 
       return { data: rows.map(toDTO) }
     },

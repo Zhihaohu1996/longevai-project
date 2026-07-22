@@ -31,6 +31,11 @@ const EnvSchema = z.object({
 
   CORS_ORIGIN: z.string().optional(),
 
+  // The ONLY base used to build user-facing links (password reset emails).
+  // Never derived from request headers — Origin/Host are attacker-controlled
+  // and a poisoned reset link is an account takeover once SMTP is live.
+  APP_BASE_URL: z.string().url().default('http://localhost:5173'),
+
   ANTHROPIC_API_KEY: z.string().optional(),
   AI_MODEL_PRIMARY: z.string().default('claude-opus-4-8'),
   AI_MODEL_FAST: z.string().default('claude-sonnet-5'),
@@ -73,6 +78,10 @@ function loadEnv(): Env {
   }
   if (env.ALLOW_REAL_PHI && env.NODE_ENV !== 'production') {
     console.error('\nALLOW_REAL_PHI may only be enabled in production.\n')
+    process.exit(1)
+  }
+  if (env.NODE_ENV === 'production' && env.APP_BASE_URL.startsWith('http://localhost')) {
+    console.error('\nAPP_BASE_URL must be set to the real HTTPS origin in production (reset links are built from it).\n')
     process.exit(1)
   }
 

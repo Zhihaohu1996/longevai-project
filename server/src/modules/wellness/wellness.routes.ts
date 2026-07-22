@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { AlertStatus } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
 import { notFound } from '../../lib/errors.js'
+import { latestVitalsPerType } from '../../lib/latest.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
 
 /**
@@ -14,7 +15,6 @@ import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/g
  */
 
 const ResidentParam = z.object({ residentId: z.string().min(1).max(40) })
-const VITALS_SCAN = 40
 
 function ageFrom(birthDate: Date): number {
   const now = new Date()
@@ -39,13 +39,8 @@ export async function wellnessRoutes(app: FastifyInstance): Promise<void> {
       })
       if (!resident) throw notFound('Resident not found')
 
-      const [vitalRows, meals, careItems] = await Promise.all([
-        prisma.vitalSign.findMany({
-          where: { residentId, orgId: user.orgId },
-          orderBy: { measuredAt: 'desc' },
-          take: VITALS_SCAN,
-          select: { type: true, value: true, unit: true, measuredAt: true },
-        }),
+      const [vitals, meals, careItems] = await Promise.all([
+        latestVitalsPerType(user.orgId, residentId),
         prisma.mealAdherence.findMany({
           where: { residentId, orgId: user.orgId },
           orderBy: { date: 'desc' },
@@ -56,15 +51,6 @@ export async function wellnessRoutes(app: FastifyInstance): Promise<void> {
           where: { residentId, orgId: user.orgId, status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] } },
         }),
       ])
-
-      const latest = new Map<string, (typeof vitalRows)[number]>()
-      for (const v of vitalRows) if (!latest.has(v.type)) latest.set(v.type, v)
-      const vitals = [...latest.values()].map((v) => ({
-        type: v.type,
-        value: v.value.toNumber(),
-        unit: v.unit,
-        measuredAt: v.measuredAt,
-      }))
 
       const mealAveragePct =
         meals.length > 0 ? Math.round(meals.reduce((a, m) => a + m.percent, 0) / meals.length) : null

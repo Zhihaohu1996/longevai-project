@@ -83,19 +83,32 @@ export async function evaluateAndPersistAlerts(
       continue
     }
 
-    const row = await prisma.alert.create({
-      data: {
-        orgId,
-        residentId,
-        ruleCode: d.ruleCode,
-        severity: d.severity as AlertSeverity,
-        area: d.area as AlertArea,
-        status: AlertStatus.OPEN,
-        evidence: d.evidence as Prisma.InputJsonValue,
-        createdById: actorUserId,
-      },
-      select: ALERT_SELECT,
-    })
+    let row: AlertRow
+    try {
+      row = await prisma.alert.create({
+        data: {
+          orgId,
+          residentId,
+          ruleCode: d.ruleCode,
+          severity: d.severity as AlertSeverity,
+          area: d.area as AlertArea,
+          status: AlertStatus.OPEN,
+          evidence: d.evidence as Prisma.InputJsonValue,
+          createdById: actorUserId,
+          // Unique while OPEN — the DB is the arbiter under concurrency.
+          openKey: `${orgId}:${residentId}:${d.ruleCode}`,
+        },
+        select: ALERT_SELECT,
+      })
+    } catch (err) {
+      // A concurrent evaluation won the insert race — that is a duplicate,
+      // not an error. Anything else propagates.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        duplicatesSkipped += 1
+        continue
+      }
+      throw err
+    }
 
     await appendAudit({
       orgId,

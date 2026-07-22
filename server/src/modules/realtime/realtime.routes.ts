@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
-import { requireAuth } from '../rbac/guard.js'
+import { requireAuth, requirePermission } from '../rbac/guard.js'
 import { bus, type AlertsRaisedEvent } from '../../lib/events.js'
 
 /**
@@ -19,7 +19,9 @@ import { bus, type AlertsRaisedEvent } from '../../lib/events.js'
 const HEARTBEAT_MS = 25_000
 
 export async function realtimeRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/events', { preHandler: [requireAuth] }, (req: FastifyRequest, reply: FastifyReply) => {
+  // alert:read matches what the stream announces (alert activity): FAMILY,
+  // RESIDENT and CHEF never learn that some resident somewhere raised an alert.
+  app.get('/events', { preHandler: [requireAuth, requirePermission('alert:read')] }, (req: FastifyRequest, reply: FastifyReply) => {
     const orgId = req.user!.orgId
 
     // Take over the socket — Fastify will not try to send its own response.
