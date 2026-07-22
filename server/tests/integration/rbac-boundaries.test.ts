@@ -1,0 +1,166 @@
+import { beforeAll, afterAll, describe, it, expect } from 'vitest'
+import type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify'
+import { buildApp } from '../../src/app.js'
+import { disconnectPrisma } from '../../src/lib/prisma.js'
+
+/**
+ * Route-level RBAC + resident-scoping boundaries — the guarantee the two
+ * CRITICAL PHI leaks (a FAMILY user reading the org-wide copilot and the raw
+ * clinical report) slipped through for lack of a test. Everything here is a
+ * status assertion; the only writes are append-only audit rows.
+ *
+ * Requires a seeded dev DB (`npm run db:seed`).
+ */
+
+const PASSWORD = process.env.SEED_PASSWORD ?? 'Longevai#Dev2026'
+const V1 = '/api/v1'
+
+let app: FastifyInstance
+const cookies: Record<string, string> = {}
+let miguelId = ''
+let elenaId = ''
+
+async function login(email: string): Promise<string> {
+  const res = await app.inject({ method: 'POST', url: `${V1}/auth/login`, payload: { email, password: PASSWORD } })
+  if (res.statusCode !== 200) throw new Error(`login ${email} -> ${res.statusCode} (is the DB seeded?)`)
+  return res.cookies.map((c) => `${c.name}=${c.value}`).join('; ')
+}
+
+function inj(
+  cookie: string | undefined,
+  method: 'GET' | 'POST' | 'PATCH',
+  url: string,
+  payload?: InjectOptions['payload'],
+): Promise<LightMyRequestResponse> {
+  const opts: InjectOptions = { method, url: `${V1}${url}` }
+  if (cookie) opts.headers = { cookie }
+  if (payload !== undefined) opts.payload = payload
+  return app.inject(opts)
+}
+const status = async (cookie: string | undefined, method: 'GET' | 'POST' | 'PATCH', url: string, payload?: InjectOptions['payload']) =>
+  (await inj(cookie, method, url, payload)).statusCode
+
+beforeAll(async () => {
+  app = await buildApp()
+  await app.ready()
+
+  for (const role of ['owner', 'ceo', 'geriatra', 'gerontologo', 'enfermeria', 'psicologo', 'chef', 'family']) {
+    cookies[role] = await login(`${role}@longevai.test`)
+  }
+
+  const residents = (await inj(cookies.owner, 'GET', '/residents').then((r) => r.json())).data as Array<{ id: string; firstName: string }>
+  miguelId = residents.find((r) => r.firstName === 'Miguel')!.id
+  elenaId = residents.find((r) => r.firstName === 'Elena')!.id
+}, 30_000)
+
+afterAll(async () => {
+  await app.close()
+  await disconnectPrisma()
+})
+
+describe('unauthenticated', () => {
+  it('is rejected (401) on every protected route', async () => {
+    expect(await status(undefined, 'GET', '/overview')).toBe(401)
+    expect(await status(undefined, 'POST', '/copilot/ask', { question: 'x' })).toBe(401)
+    expect(await status(undefined, 'GET', `/residents/${miguelId}/report`)).toBe(401)
+    expect(await status(undefined, 'GET', '/users')).toBe(401)
+  })
+})
+
+describe('FAMILY — the PHI boundary that leaked', () => {
+  it('sees ONLY its linked resident', async () => {
+    const list = (await inj(cookies.family, 'GET', '/residents').then((r) => r.json())).data as Array<{ id: string; firstName: string }>
+    expect(list).toHaveLength(1)
+    expect(list[0]!.firstName).toBe('Elena')
+  })
+  it('gets the family-safe wellness view of its own resident', async () => {
+    expect(await status(cookies.family, 'GET', `/residents/${elenaId}/wellness`)).toBe(200)
+  })
+  it('cannot reach another resident (out of scope → 403)', async () => {
+    expect(await status(cookies.family, 'GET', `/residents/${miguelId}/wellness`)).toBe(403)
+  })
+  it('cannot use the copilot — org-wide OR for its own resident', async () => {
+    expect(await status(cookies.family, 'POST', '/copilot/ask', { question: 'riesgo' })).toBe(403)
+    expect(await status(cookies.family, 'POST', '/copilot/ask', { question: 'analiza', residentId: elenaId })).toBe(403)
+  })
+  it('cannot read the raw clinical report, send it, or list deliveries', async () => {
+    expect(await status(cookies.family, 'GET', `/residents/${elenaId}/report`)).toBe(403)
+    expect(await status(cookies.family, 'POST', `/residents/${elenaId}/report/send`, { recipientEmail: 'x@y.test' })).toBe(403)
+    expect(await status(cookies.family, 'GET', `/residents/${elenaId}/report/deliveries`)).toBe(403)
+  })
+  it('cannot subscribe to the alert stream, or read alerts/incidents/meds/assessments/consents', async () => {
+    expect(await status(cookies.family, 'GET', '/events')).toBe(403)
+    expect(await status(cookies.family, 'GET', '/alerts')).toBe(403)
+    expect(await status(cookies.family, 'GET', `/residents/${elenaId}/medications`)).toBe(403)
+    expect(await status(cookies.family, 'GET', `/residents/${elenaId}/consents`)).toBe(403)
+  })
+  it('cannot reach admin or audit', async () => {
+    expect(await status(cookies.family, 'GET', '/users')).toBe(403)
+    expect(await status(cookies.family, 'GET', '/audit')).toBe(403)
+  })
+})
+
+describe('CHEF — kitchen sees no clinical surface', () => {
+  it('is blocked from report, copilot, meds, assessments, incidents, audit', async () => {
+    expect(await status(cookies.chef, 'GET', `/residents/${miguelId}/report`)).toBe(403)
+    expect(await status(cookies.chef, 'POST', '/copilot/ask', { question: 'x' })).toBe(403)
+    expect(await status(cookies.chef, 'GET', `/residents/${miguelId}/medications`)).toBe(403)
+    expect(await status(cookies.chef, 'GET', `/residents/${miguelId}/assessments`)).toBe(403)
+    expect(await status(cookies.chef, 'GET', '/incidents')).toBe(403)
+    expect(await status(cookies.chef, 'GET', '/audit')).toBe(403)
+  })
+})
+
+describe('NURSE — records data, but does not prescribe / provision / audit', () => {
+  it('can read the shared clinical surfaces', async () => {
+    expect(await status(cookies.enfermeria, 'GET', '/alerts')).toBe(200)
+    expect(await status(cookies.enfermeria, 'GET', '/incidents')).toBe(200)
+    expect(await status(cookies.enfermeria, 'GET', '/overview')).toBe(200)
+  })
+  it('cannot prescribe, capture consent, provision users, or read the audit log', async () => {
+    expect(await status(cookies.enfermeria, 'POST', `/residents/${miguelId}/medications`, { code: 'X', name: 'X', doseMg: 1, frequencyPerDay: 1 })).toBe(403)
+    expect(await status(cookies.enfermeria, 'POST', `/residents/${miguelId}/consents`, { type: 'PRIVACY_NOTICE', grantedByName: 'X' })).toBe(403)
+    expect(await status(cookies.enfermeria, 'GET', '/users')).toBe(403)
+    expect(await status(cookies.enfermeria, 'GET', '/audit')).toBe(403)
+  })
+})
+
+describe('CEO — org-wide read, never write', () => {
+  it('reads overview / report / copilot / audit', async () => {
+    expect(await status(cookies.ceo, 'GET', '/overview')).toBe(200)
+    expect(await status(cookies.ceo, 'GET', `/residents/${miguelId}/report`)).toBe(200)
+    expect(await status(cookies.ceo, 'POST', '/copilot/ask', { question: 'resumen' })).toBe(200)
+    expect(await status(cookies.ceo, 'GET', '/audit')).toBe(200)
+  })
+  it('cannot write: prescribe, provision, capture consent', async () => {
+    expect(await status(cookies.ceo, 'POST', `/residents/${miguelId}/medications`, { code: 'X', name: 'X', doseMg: 1, frequencyPerDay: 1 })).toBe(403)
+    expect(await status(cookies.ceo, 'POST', '/users', { email: 'z@y.test', fullName: 'Z', role: 'NURSE' })).toBe(403)
+    expect(await status(cookies.ceo, 'POST', `/residents/${miguelId}/consents`, { type: 'PRIVACY_NOTICE', grantedByName: 'X' })).toBe(403)
+  })
+})
+
+describe('GERIATRICIAN — clinical authority, not an admin', () => {
+  it('reads the report and uses the copilot', async () => {
+    expect(await status(cookies.geriatra, 'GET', `/residents/${miguelId}/report`)).toBe(200)
+    expect(await status(cookies.geriatra, 'POST', '/copilot/ask', { question: 'riesgo' })).toBe(200)
+  })
+  it('cannot provision users, read the audit log, or capture consent', async () => {
+    expect(await status(cookies.geriatra, 'GET', '/users')).toBe(403)
+    expect(await status(cookies.geriatra, 'GET', '/audit')).toBe(403)
+    expect(await status(cookies.geriatra, 'POST', `/residents/${miguelId}/consents`, { type: 'PRIVACY_NOTICE', grantedByName: 'X' })).toBe(403)
+  })
+})
+
+describe('OWNER — the only admin', () => {
+  it('can provision users and read the audit log', async () => {
+    expect(await status(cookies.owner, 'GET', '/users')).toBe(200)
+    expect(await status(cookies.owner, 'GET', '/audit')).toBe(200)
+  })
+})
+
+describe('PSYCHOLOGIST — reads clinical context, cannot prescribe', () => {
+  it('reads the report but cannot write a medication', async () => {
+    expect(await status(cookies.psicologo, 'GET', `/residents/${miguelId}/report`)).toBe(200)
+    expect(await status(cookies.psicologo, 'POST', `/residents/${miguelId}/medications`, { code: 'X', name: 'X', doseMg: 1, frequencyPerDay: 1 })).toBe(403)
+  })
+})

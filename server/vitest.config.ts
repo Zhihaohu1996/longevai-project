@@ -6,6 +6,9 @@ export default defineConfig({
   root: __dirname,
   test: {
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
+    // Unit tests only (pure modules, no DB/env). Integration route tests live
+    // in tests/integration and run via `npm run test:integration` (they need a
+    // seeded DB + .env). Single-level glob keeps them out of the unit run.
+    include: ['tests/*.test.ts'],
   },
 })

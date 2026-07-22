@@ -20,7 +20,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "db:wipe": "tsx scripts/db-wipe.ts",
     "db:reset": "prisma migrate reset --force --skip-seed && npm run db:seed",
-    "migration:preview": "prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script"
+    "migration:preview": "prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script",
+    "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
