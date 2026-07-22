@@ -22,6 +22,7 @@ import { useRecordMealAdherence } from '../data/meals'
 import AlertsPanel from '../components/AlertsPanel'
 import OverviewPanel from '../components/OverviewPanel'
 import { useAlertNotifications } from '../data/notifications'
+import { useIncidents } from '../data/incidents'
 
 /* ================================================================
    REACTIVE LABEL MAPS (keys stay in logic; labels resolved at render)
@@ -249,6 +250,43 @@ const ESCALATION_PIPELINE = {
     resolved: { label: { es: 'Resuelto', en: 'Resolved' }, color: 'bg-emerald-500/10 text-emerald-700 border-emerald-500/20' },
 }
 const ESCALATION_ORDER = ['detected', 'assessed', 'reported', 'resolved']
+
+// --- Real Incident (API) -> the shape this dashboard's list + modal render ---
+const INCIDENT_TYPE_LABEL = {
+    FALL: { es: 'Caída', en: 'Fall' },
+    MEDICATION_ERROR: { es: 'Error de medicación', en: 'Medication error' },
+    BEHAVIORAL: { es: 'Cambio conductual', en: 'Behavioral change' },
+    SKIN_INJURY: { es: 'Lesión cutánea', en: 'Skin injury' },
+    ELOPEMENT: { es: 'Deambulación', en: 'Wandering' },
+    OTHER: { es: 'Otro', en: 'Other' },
+}
+const INCIDENT_STATUS_TO_ESCALATION = { OPEN: 'reported', REVIEWING: 'reported', RESOLVED: 'resolved' }
+const INCIDENT_SEVERITY_MAP = { MINOR: 'minor', MODERATE: 'moderate', SEVERE: 'major' }
+const INCIDENT_STATUS_LABEL = {
+    OPEN: { es: 'Abierto', en: 'Open' },
+    REVIEWING: { es: 'En revisión', en: 'Reviewing' },
+    RESOLVED: { es: 'Resuelto', en: 'Resolved' },
+}
+
+function mapIncidentToView(inc, loc) {
+    const d = new Date(inc.occurredAt)
+    return {
+        id: 'INC-' + inc.id.slice(-6).toUpperCase(),
+        isReal: true,
+        status: inc.status,
+        statusLabel: INCIDENT_STATUS_LABEL[inc.status] ?? { es: inc.status, en: inc.status },
+        type: INCIDENT_TYPE_LABEL[inc.type] ?? { es: inc.type, en: inc.type },
+        severity: INCIDENT_SEVERITY_MAP[inc.severity] ?? 'minor',
+        resident: inc.residentName,
+        room: inc.room ?? '—',
+        date: d.toLocaleDateString(loc, { month: 'short', day: 'numeric' }),
+        time: d.toLocaleTimeString(loc, { hour: '2-digit', minute: '2-digit' }),
+        description: inc.description,
+        escalation: INCIDENT_STATUS_TO_ESCALATION[inc.status] ?? 'reported',
+        location: inc.location,
+        resolution: inc.resolution,
+    }
+}
 
 /* ================================================================
    STAFF ROSTER DATA
@@ -585,6 +623,15 @@ export default function NursingDashboard() {
     const liveResidentIds = useLiveResidents ? liveResidents.map(r => r.id) : []
     // Bell shows the real coordination alerts (same source as the panels).
     const alertNotifs = useAlertNotifications()
+
+    /* Live incidents (Week 2 F2). Real safety events reported/reviewed across the
+       care team; falls back to the frozen sample when the API is off. */
+    const useLiveIncidents = flags.api.incidents && !flags.demoMode
+    const { incidents: liveIncidentsRaw } = useIncidents()
+    const incidentLoc = lang === 'es' ? 'es-MX' : 'en-US'
+    const incidentsView = useLiveIncidents
+        ? liveIncidentsRaw.map((i) => mapIncidentToView(i, incidentLoc))
+        : INCIDENTS_LOG
 
     /* Shift log -- localStorage persisted */
     const [shiftLogs, setShiftLogs] = useState(() => {
@@ -1070,9 +1117,12 @@ export default function NursingDashboard() {
 
             {/* ── SECTION: INCIDENTS ── */}
             {activeSection === 'incidents' && (
-                <SectionCard title={t({ es: 'Registro de incidentes y escalamiento', en: 'Incident Log & Escalation' })} icon={AlertTriangle} subtitle={t({ es: INCIDENTS_LOG.length + ' incidentes en el ciclo actual', en: INCIDENTS_LOG.length + ' incidents in current cycle' })}>
+                <SectionCard title={t({ es: 'Registro de incidentes y escalamiento', en: 'Incident Log & Escalation' })} icon={AlertTriangle} subtitle={t({ es: incidentsView.length + ' incidentes activos', en: incidentsView.length + ' active incidents' })}>
                     <div className="space-y-3">
-                        {INCIDENTS_LOG.map(inc => {
+                        {incidentsView.length === 0 && (
+                            <p className="text-xs text-brand-muted py-6 text-center">{t({ es: 'Sin incidentes activos. Todo en orden.', en: 'No active incidents. All clear.' })}</p>
+                        )}
+                        {incidentsView.map(inc => {
                             const escConfig = ESCALATION_PIPELINE[inc.escalation]
                             return (
                                 <div
@@ -1278,12 +1328,21 @@ export default function NursingDashboard() {
             {/* ── MODALS ── */}
             {selectedIncident && (
                 <Modal onClose={() => setSelectedIncident(null)}>
-                    <IncidentDetailModal
-                        incident={selectedIncident}
-                        notes={incidentNotes[selectedIncident.id] || []}
-                        onAddNote={(text) => addIncidentNote(selectedIncident.id, text)}
-                        onClose={() => setSelectedIncident(null)}
-                    />
+                    {selectedIncident.isReal ? (
+                        <RealIncidentModal
+                            incident={selectedIncident}
+                            notes={incidentNotes[selectedIncident.id] || []}
+                            onAddNote={(text) => addIncidentNote(selectedIncident.id, text)}
+                            onClose={() => setSelectedIncident(null)}
+                        />
+                    ) : (
+                        <IncidentDetailModal
+                            incident={selectedIncident}
+                            notes={incidentNotes[selectedIncident.id] || []}
+                            onAddNote={(text) => addIncidentNote(selectedIncident.id, text)}
+                            onClose={() => setSelectedIncident(null)}
+                        />
+                    )}
                 </Modal>
             )}
 
@@ -1450,6 +1509,85 @@ function NoteSection({ notes, onAddNote }) {
 /* ================================================================
    MODAL CONTENTS
    ================================================================ */
+
+// Detail modal for a REAL (API) incident — renders only the fields we actually
+// store, cleanly, instead of the rich sample-only layout below.
+function RealIncidentModal({ incident, notes, onAddNote, onClose }) {
+    const { t } = useLanguage()
+    const isModerate = incident.severity === 'moderate' || incident.severity === 'major'
+    return (
+        <div>
+            <div className={`px-6 py-4 border-b flex items-center justify-between ${isModerate ? 'bg-amber-500/10 border-amber-500/20' : 'bg-white/40 hairline'}`}>
+                <div className="flex items-center gap-3">
+                    <AlertTriangle className={`w-5 h-5 ${isModerate ? 'text-amber-600' : 'text-gray-500'}`} />
+                    <div>
+                        <h3 className="text-sm font-bold text-brand-dark">{t({ es: 'Incidente', en: 'Incident' })} {incident.id} -- {t(incident.type)}</h3>
+                        <p className="text-[11px] text-brand-muted">{incident.resident} ({t({ es: 'Hab.', en: 'Rm' })} {incident.room}) -- {incident.date} {t({ es: 'a las', en: 'at' })} {incident.time}</p>
+                    </div>
+                </div>
+                <button onClick={onClose} className="p-1 rounded-xl hover:bg-white/50 transition-colors"><X className="w-5 h-5 text-gray-400" /></button>
+            </div>
+            <div className="p-6 space-y-4">
+                {/* Escalation pipeline (from status) */}
+                <div>
+                    <p className="text-xs font-semibold text-brand-muted uppercase tracking-wider mb-2">{t({ es: 'Estado de escalamiento', en: 'Escalation Status' })}</p>
+                    <div className="flex items-center gap-1">
+                        {ESCALATION_ORDER.map((stage, i) => {
+                            const reached = ESCALATION_ORDER.indexOf(incident.escalation) >= i
+                            return (
+                                <div key={stage} className="flex items-center gap-1 flex-1">
+                                    <div className={`flex-1 p-2 rounded-lg border text-center ${reached ? ESCALATION_PIPELINE[stage].color : 'bg-white/40 border-white/60 text-gray-400'}`}>
+                                        <span className="text-[10px] font-bold uppercase">{t(ESCALATION_PIPELINE[stage].label)}</span>
+                                    </div>
+                                    {i < ESCALATION_ORDER.length - 1 && <ArrowRight className={`w-3 h-3 flex-shrink-0 ${reached ? 'text-brand-primary' : 'text-gray-300'}`} />}
+                                </div>
+                            )
+                        })}
+                    </div>
+                </div>
+
+                <div>
+                    <p className="text-xs font-semibold text-brand-muted uppercase tracking-wider mb-2">{t({ es: 'Descripción', en: 'Description' })}</p>
+                    <div className="p-3 rounded-xl bg-white/40 border border-white/60">
+                        <p className="text-sm text-brand-dark leading-relaxed">{incident.description}</p>
+                    </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                    <div>
+                        <p className="text-xs font-semibold text-brand-muted uppercase tracking-wider mb-2">{t({ es: 'Severidad', en: 'Severity' })}</p>
+                        <div className="p-3 rounded-xl bg-white/40 border border-white/60">
+                            <p className="text-xs font-medium text-brand-dark">{t(INCIDENT_SEVERITY_LABEL[incident.severity] || incident.severity)}</p>
+                        </div>
+                    </div>
+                    <div>
+                        <p className="text-xs font-semibold text-brand-muted uppercase tracking-wider mb-2">{t({ es: 'Estado', en: 'Status' })}</p>
+                        <div className="p-3 rounded-xl bg-white/40 border border-white/60">
+                            <p className="text-xs font-medium text-brand-dark">{t(incident.statusLabel)}</p>
+                        </div>
+                    </div>
+                    <div>
+                        <p className="text-xs font-semibold text-brand-muted uppercase tracking-wider mb-2">{t({ es: 'Lugar', en: 'Location' })}</p>
+                        <div className="p-3 rounded-xl bg-white/40 border border-white/60">
+                            <p className="text-xs font-medium text-brand-dark">{incident.location || '—'}</p>
+                        </div>
+                    </div>
+                </div>
+
+                {incident.resolution && (
+                    <div>
+                        <p className="text-xs font-semibold text-brand-muted uppercase tracking-wider mb-2">{t({ es: 'Resolución', en: 'Resolution' })}</p>
+                        <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                            <p className="text-sm text-emerald-800 leading-relaxed">{incident.resolution}</p>
+                        </div>
+                    </div>
+                )}
+
+                <NoteSection notes={notes} onAddNote={onAddNote} />
+            </div>
+        </div>
+    )
+}
 
 function IncidentDetailModal({ incident, notes, onAddNote, onClose }) {
     const { t } = useLanguage()

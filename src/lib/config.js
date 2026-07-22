@@ -21,6 +21,7 @@ export const flags = {
     residents: env.VITE_API_RESIDENTS !== 'false',
     vitals: env.VITE_API_VITALS !== 'false',
     alerts: env.VITE_API_ALERTS !== 'false',
+    incidents: env.VITE_API_INCIDENTS !== 'false',
     // AI Copilot backend (roadmap Fase 3). On: the panel asks the real endpoint,
     // grounded in live data; the deterministic explainer answers until an
     // ANTHROPIC_API_KEY is set server-side, then it's live Claude.

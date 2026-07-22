@@ -9,7 +9,10 @@
  */
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType, MealType } from '@prisma/client'
+import {
+  PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType, MealType,
+  IncidentType, IncidentSeverity, IncidentStatus,
+} from '@prisma/client'
 import { hashPassword } from '../src/modules/auth/password.js'
 
 // Load .env when run directly (`npm run db:seed`). A no-op when the caller
@@ -221,6 +224,45 @@ async function main(): Promise<void> {
     }
     await prisma.mealAdherence.createMany({ data: mealRows })
     console.log(`  ${mealRows.length} meal-adherence records`)
+  }
+
+  // --- Safety incidents (Week 2) — a small, realistic mix across statuses ---
+  const existingIncidents = await prisma.incident.count()
+  if (existingIncidents === 0) {
+    const daysAgo = (n: number, h = 9) => {
+      const d = new Date()
+      d.setUTCDate(d.getUTCDate() - n)
+      d.setUTCHours(h, 0, 0, 0)
+      return d
+    }
+    const elena = createdResidents[0]!
+    const rosa = createdResidents[1]!
+    const miguel = createdResidents[2]!
+
+    await prisma.incident.createMany({
+      data: [
+        {
+          orgId: org.id, residentId: miguel, type: IncidentType.FALL, severity: IncidentSeverity.MODERATE,
+          status: IncidentStatus.OPEN, occurredAt: daysAgo(1, 22),
+          location: 'Habitación 15', reportedById: nurseId,
+          description: 'Caída al levantarse de la cama durante la noche. Sin pérdida de conciencia; refiere dolor en cadera derecha. Se solicita valoración médica.',
+        },
+        {
+          orgId: org.id, residentId: elena, type: IncidentType.SKIN_INJURY, severity: IncidentSeverity.MINOR,
+          status: IncidentStatus.REVIEWING, occurredAt: daysAgo(2, 16),
+          location: 'Comedor', reportedById: nurseId,
+          description: 'Escoriación leve en antebrazo izquierdo al recargarse en la mesa. Curación simple realizada; en seguimiento.',
+        },
+        {
+          orgId: org.id, residentId: rosa, type: IncidentType.BEHAVIORAL, severity: IncidentSeverity.MINOR,
+          status: IncidentStatus.RESOLVED, occurredAt: daysAgo(5, 11),
+          location: 'Sala común', reportedById: nurseId, resolvedById: nurseId, resolvedAt: daysAgo(5, 13),
+          description: 'Episodio de agitación durante actividad grupal.',
+          resolution: 'Se retiró a espacio tranquilo; recuperó la calma en ~20 min. Psicología notificada para ajuste de plan.',
+        },
+      ],
+    })
+    console.log('  3 incidents (fall/skin/behavioral)')
   }
 
   // --- Family access: Jane sees ONLY Elena ---------------------------------

@@ -111,6 +111,28 @@ describe('alerts — the cross-role backbone', () => {
   })
 })
 
+describe('incidents — human-reported safety events', () => {
+  it('nursing and the core clinicians can report/resolve incidents', () => {
+    for (const role of [Role.NURSE, Role.GERONTOLOGIST, Role.GERIATRICIAN, Role.FAMILY_DOCTOR]) {
+      expect(can(role, 'incident:write')).toBe(true)
+    }
+  })
+  it('clinical readers plus the CEO can READ incidents', () => {
+    for (const role of [Role.CEO, Role.PSYCHOLOGIST, Role.PHYSIOTHERAPIST, Role.NUTRITIONIST]) {
+      expect(can(role, 'incident:read')).toBe(true)
+    }
+  })
+  it('the kitchen and family/resident never see incidents', () => {
+    for (const role of [Role.CHEF, Role.FAMILY, Role.RESIDENT]) {
+      expect(can(role, 'incident:read')).toBe(false)
+    }
+  })
+  it('the CEO reads incidents but cannot write them', () => {
+    expect(can(Role.CEO, 'incident:read')).toBe(true)
+    expect(can(Role.CEO, 'incident:write')).toBe(false)
+  })
+})
+
 describe('meal adherence', () => {
   it('nursing and nutrition record intake', () => {
     expect(can(Role.NURSE, 'meal:write')).toBe(true)

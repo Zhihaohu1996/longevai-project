@@ -116,6 +116,27 @@ enum MealType {
   SNACK
 }
 
+enum IncidentType {
+  FALL
+  MEDICATION_ERROR
+  BEHAVIORAL
+  SKIN_INJURY
+  ELOPEMENT // wandering / leaving unsupervised
+  OTHER
+}
+
+enum IncidentSeverity {
+  MINOR
+  MODERATE
+  SEVERE
+}
+
+enum IncidentStatus {
+  OPEN
+  REVIEWING
+  RESOLVED
+}
+
 // ---------------------------------------------------------------------------
 // Tenancy & identity
 // ---------------------------------------------------------------------------
@@ -233,6 +254,7 @@ model Resident {
   medications   Medication[]
   mealAdherence MealAdherence[]
   alerts        Alert[]
+  incidents     Incident[]
 
   @@index([orgId, riskLevel])
   @@index([orgId, isSynthetic])
@@ -360,6 +382,34 @@ model Alert {
   @@index([orgId, status, severity])
   @@index([residentId, status])
   @@map("alerts")
+}
+
+// A reportable safety event (fall, medication error, behavioral episode, skin
+// injury, elopement). Raised by Nursing, reviewed up the chain. Distinct from an
+// Alert: an Alert is engine-detected from data; an Incident is a human-reported
+// event with its own escalation lifecycle (OPEN -> REVIEWING -> RESOLVED).
+model Incident {
+  id           String           @id @default(cuid())
+  orgId        String
+  residentId   String
+  type         IncidentType
+  severity     IncidentSeverity
+  status       IncidentStatus   @default(OPEN)
+  description  String           @db.Text
+  location     String?          @db.VarChar(120)
+  occurredAt   DateTime
+  reportedById String?
+  resolvedById String?
+  resolvedAt   DateTime?
+  resolution   String?          @db.Text
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, status, occurredAt])
+  @@index([residentId, occurredAt])
+  @@map("incidents")
 }
 
 // ---------------------------------------------------------------------------

@@ -31,6 +31,9 @@ export const PERMISSIONS = [
   'meal:read',
   'meal:write',
 
+  'incident:read',
+  'incident:write',
+
   'finance:read',
   'finance:write',
 
@@ -48,22 +51,22 @@ export const RESIDENT_SCOPED_ROLES: ReadonlySet<Role> = new Set([Role.FAMILY, Ro
 // Alerts are the cross-role backbone: every clinical reader sees them, so a
 // conflict raised in one discipline surfaces on the others' panels. Meal-intake
 // reads travel with the clinical context too (low intake drives conflicts).
-const CLINICAL_READER: Permission[] = ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read']
+const CLINICAL_READER: Permission[] = ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read']
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // Bootstrap/admin. The only role that may create staff accounts.
   [Role.OWNER]: [...PERMISSIONS],
 
   // Reads org-wide aggregates + cross-role alerts. Deliberately read-only.
-  [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'finance:read', 'audit:read'],
+  [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'incident:read', 'finance:read', 'audit:read'],
 
   // Coordinates the whole care team.
-  [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write', 'alert:write'],
+  [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write', 'alert:write', 'incident:write'],
 
   // Deepest clinical authority.
-  [Role.GERIATRICIAN]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write'],
+  [Role.GERIATRICIAN]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write', 'incident:write'],
 
-  [Role.FAMILY_DOCTOR]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write'],
+  [Role.FAMILY_DOCTOR]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write', 'incident:write'],
 
   // Specialists: read resident context + alerts, write within their own domain.
   [Role.PSYCHOLOGIST]: [...CLINICAL_READER],
@@ -76,7 +79,7 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
 
   // Highest-frequency data entry point: vitals, meals, incidents. May raise and
   // acknowledge alerts.
-  [Role.NURSE]: [...CLINICAL_READER, 'vitals:write', 'meal:write', 'alert:write'],
+  [Role.NURSE]: [...CLINICAL_READER, 'vitals:write', 'meal:write', 'alert:write', 'incident:write'],
 
   [Role.FINANCE]: ['org:read', 'finance:read', 'finance:write'],
 
