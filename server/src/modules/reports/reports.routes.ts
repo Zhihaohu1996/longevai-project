@@ -8,6 +8,11 @@ import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/g
 import { ALERT_SELECT, toAlertDTO } from '../alerts/service.js'
 import { latestVitalsPerType } from '../../lib/latest.js'
 import { sendMail, listDeliveries, activeMailProvider } from '../../lib/mailer/index.js'
+import { renderReportPdf } from '../../lib/pdf/report-pdf.js'
+import { buildCopilotContext } from '../copilot/context.js'
+import { answerQuestion } from '../copilot/service.js'
+import { hasActiveConsent } from '../consents/service.js'
+import { ConsentType } from '@prisma/client'
 
 /**
  * Resident report — a point-in-time clinical snapshot assembled from real data
@@ -32,6 +37,44 @@ const SendBody = z.object({
   recipientEmail: z.string().email().max(190).optional(),
   note: z.string().max(500).optional(),
 })
+
+const PdfQuery = z.object({ lang: z.enum(['es', 'en']).default('es') })
+
+/** The shared snapshot both the JSON report and the PDF are built from. */
+async function assembleReport(orgId: string, residentId: string) {
+  const resident = await prisma.resident.findFirst({
+    where: { id: residentId, orgId },
+    select: {
+      id: true, firstName: true, lastName: true, room: true, riskLevel: true,
+      birthDate: true, admittedAt: true, isSynthetic: true,
+    },
+  })
+  if (!resident) throw notFound('Resident not found')
+
+  const [vitals, meals, medications, alertRows] = await Promise.all([
+    latestVitalsPerType(orgId, residentId),
+    prisma.mealAdherence.findMany({
+      where: { residentId, orgId },
+      orderBy: { date: 'desc' },
+      take: MEALS_RECENT,
+      select: { date: true, mealType: true, percent: true },
+    }),
+    prisma.medication.findMany({
+      where: { residentId, orgId, isActive: true },
+      select: { code: true, name: true, doseMg: true, frequencyPerDay: true, route: true },
+    }),
+    prisma.alert.findMany({
+      where: { residentId, orgId, status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] } },
+      orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }],
+      select: ALERT_SELECT,
+    }),
+  ])
+
+  const avgAdherence =
+    meals.length > 0 ? Math.round(meals.reduce((a, m) => a + m.percent, 0) / meals.length) : null
+
+  return { resident, vitals, meals, medications, alertRows, avgAdherence }
+}
 
 const GENTLE_STATUS: Record<RiskLevel, { es: string; en: string }> = {
   [RiskLevel.GREEN]: { es: 'estable y tranquilo(a)', en: 'stable and settled' },
@@ -101,40 +144,8 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
       const user = req.user!
       await assertResidentInScope(req, residentId)
 
-      const resident = await prisma.resident.findFirst({
-        where: { id: residentId, orgId: user.orgId },
-        select: {
-          id: true, firstName: true, lastName: true, room: true, riskLevel: true,
-          birthDate: true, admittedAt: true, isSynthetic: true,
-        },
-      })
-      if (!resident) throw notFound('Resident not found')
-
-      const [vitals, meals, medications, alertRows] = await Promise.all([
-        // Exact latest reading per type — a frequently-recorded vital can no
-        // longer evict another type's current value from the report.
-        latestVitalsPerType(user.orgId, residentId),
-        prisma.mealAdherence.findMany({
-          where: { residentId, orgId: user.orgId },
-          orderBy: { date: 'desc' },
-          take: MEALS_RECENT,
-          select: { date: true, mealType: true, percent: true },
-        }),
-        prisma.medication.findMany({
-          where: { residentId, orgId: user.orgId, isActive: true },
-          select: { code: true, name: true, doseMg: true, frequencyPerDay: true, route: true },
-        }),
-        prisma.alert.findMany({
-          where: { residentId, orgId: user.orgId, status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] } },
-          orderBy: [{ severity: 'desc' }, { createdAt: 'desc' }],
-          select: ALERT_SELECT,
-        }),
-      ])
-
-      const avgAdherence =
-        meals.length > 0
-          ? Math.round(meals.reduce((a, m) => a + m.percent, 0) / meals.length)
-          : null
+      const { resident, vitals, meals, medications, alertRows, avgAdherence } =
+        await assembleReport(user.orgId, residentId)
 
       await appendAudit({
         orgId: user.orgId,
@@ -178,6 +189,101 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
         })),
         alerts: alertRows.map(toAlertDTO),
       }
+    },
+  )
+
+  // PDF — the same snapshot rendered server-side into a real document (Fase 4).
+  // Staff-only; audited as its own EXPORT. Includes the AI clinical summary
+  // (consent-gated exactly like the copilot: no INTL_TRANSFER_AI consent means
+  // the deterministic explainer writes it — nothing leaves the server).
+  app.get(
+    '/residents/:residentId/report.pdf',
+    { preHandler: [requireAuth, requirePermission('report:read')] },
+    async (req, reply) => {
+      const { residentId } = ResidentParam.parse(req.params)
+      const { lang } = PdfQuery.parse(req.query)
+      const user = req.user!
+      await assertResidentInScope(req, residentId)
+
+      const { resident, vitals, meals, medications, alertRows, avgAdherence } =
+        await assembleReport(user.orgId, residentId)
+
+      // Team notes (same shape the report page shows).
+      const noteRows = await prisma.note.findMany({
+        where: { residentId, orgId: user.orgId },
+        orderBy: { createdAt: 'desc' },
+        take: 12,
+        select: { area: true, body: true, authorId: true, createdAt: true },
+      })
+      const authorIds = [...new Set(noteRows.map((n) => n.authorId).filter((x): x is string => !!x))]
+      const authors = authorIds.length
+        ? await prisma.user.findMany({ where: { id: { in: authorIds } }, select: { id: true, fullName: true } })
+        : []
+      const nameById = new Map(authors.map((a) => [a.id, a.fullName]))
+
+      // AI narrative through the same consent gate as the copilot.
+      const ctx = await buildCopilotContext(user.orgId, lang, residentId)
+      const aiTransferBlocked = !(await hasActiveConsent(user.orgId, residentId, ConsentType.INTL_TRANSFER_AI))
+      const narrative = await answerQuestion(
+        lang === 'es'
+          ? 'Redacta un resumen clínico breve del residente para el reporte'
+          : 'Draft a brief clinical summary of the resident for the report',
+        ctx,
+        { aiTransferBlocked },
+      )
+
+      await appendAudit({
+        orgId: user.orgId,
+        action: AuditAction.EXPORT,
+        entityType: 'ResidentReportPdf',
+        entityId: resident.id,
+        actorUserId: user.id,
+        actorRole: user.role,
+        metadata: { residentId, lang },
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+      })
+
+      const doc = renderReportPdf({
+        lang,
+        generatedAt: new Date(),
+        resident: {
+          firstName: resident.firstName,
+          lastName: resident.lastName,
+          room: resident.room,
+          age: ageFrom(resident.birthDate),
+          riskLevel: resident.riskLevel,
+          admittedAt: resident.admittedAt,
+          isSynthetic: resident.isSynthetic,
+        },
+        narrative: narrative.answer,
+        alerts: alertRows.map(toAlertDTO).map((a) => ({
+          severity: a.severity,
+          title: a.title[lang],
+          detail: a.detail[lang],
+        })),
+        vitals,
+        meals: { averagePct: avgAdherence, count: meals.length },
+        medications: medications.map((m) => ({
+          name: m.name,
+          doseMg: new Prisma.Decimal(m.doseMg).toNumber(),
+          frequencyPerDay: m.frequencyPerDay,
+          route: m.route,
+        })),
+        notes: noteRows.map((n) => ({
+          area: n.area,
+          authorName: n.authorId ? nameById.get(n.authorId) ?? null : null,
+          createdAt: n.createdAt,
+          body: n.body,
+        })),
+      })
+
+      const safe = `${resident.firstName}-${resident.lastName}`.normalize('NFD').replace(/[^\w-]/g, '')
+      void reply
+        .header('Content-Type', 'application/pdf')
+        .header('Content-Disposition', `inline; filename="reporte-${safe}.pdf"`)
+      doc.end()
+      return reply.send(doc)
     },
   )
 

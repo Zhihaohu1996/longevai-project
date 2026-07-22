@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
-import { ArrowLeft, Printer, Loader2, ShieldAlert, AlertTriangle, Info, Sparkles, Mail, Check, Send, Pill, Plus, X, MessageSquare } from 'lucide-react'
+import { ArrowLeft, Printer, Loader2, ShieldAlert, AlertTriangle, Info, Sparkles, Mail, Check, Send, Pill, Plus, X, MessageSquare, FileDown } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import { useAuth } from '../auth/AuthContext'
 import { LogoMark } from '../components/Logo'
@@ -163,8 +163,17 @@ export default function ResidentReport() {
                 : <Mail className="w-4 h-4" />}
               <span className="hidden sm:inline">{t({ es: 'Enviar a familia', en: 'Send to family' })}</span>
             </button>
+            <a
+              href={`/api/v1/residents/${residentId}/report.pdf?lang=${lang}`}
+              target="_blank"
+              rel="noreferrer"
+              className="flex items-center gap-2 px-3.5 py-2 text-sm rounded-xl border border-slate-300 text-slate-600 hover:bg-slate-50 transition-colors"
+              title={t({ es: 'PDF generado en el servidor (con resumen IA)', en: 'Server-generated PDF (with AI summary)' })}
+            >
+              <FileDown className="w-4 h-4" /> <span className="hidden sm:inline">PDF</span>
+            </a>
             <button onClick={() => window.print()} className="btn-primary flex items-center gap-2 px-4 py-2 text-sm rounded-xl">
-              <Printer className="w-4 h-4" /> <span className="hidden sm:inline">{t({ es: 'Imprimir / PDF', en: 'Print / PDF' })}</span>
+              <Printer className="w-4 h-4" /> <span className="hidden sm:inline">{t({ es: 'Imprimir', en: 'Print' })}</span>
             </button>
           </div>
         </div>
