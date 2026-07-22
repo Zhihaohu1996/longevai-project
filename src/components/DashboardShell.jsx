@@ -324,8 +324,10 @@ export default function DashboardShell({ roleId, roleTag, title, tagline, childr
     const [copilotOpen, setCopilotOpen] = useState(false)
     const showCopilot = COPILOT_ROLES.has(roleId)
 
-    // Live cross-role alert propagation (falls back to polling if the stream drops).
-    useRealtime()
+    // Live cross-role alert propagation (falls back to polling if the stream
+    // drops). Only for roles that hold alert:read server-side — the family and
+    // patient portals must not open (and would be 403'd from) the stream.
+    useRealtime(COPILOT_ROLES.has(roleId))
 
     const activeNotifications = notifications.filter(n => !dismissedNotifs.includes(n.id))
     const notifCount = activeNotifications.length
@@ -335,6 +337,13 @@ export default function DashboardShell({ roleId, roleTag, title, tagline, childr
     // Default to the first nav item if no activeSection is provided
     const allNavIds = roleNav?.groups.flatMap(g => g.items.map(i => i.id)) || []
     const currentSection = activeSection || allNavIds[0] || ''
+
+    // Where a bell click lands. Not every role has an 'alerts' section —
+    // navigating to a nonexistent id would blank the dashboard body.
+    const goToAlerts = () => {
+        if (allNavIds.includes('alerts')) onSectionChange?.('alerts')
+        setNotifOpen(false)
+    }
 
     const handleLogout = async () => {
         await logout()
@@ -550,10 +559,7 @@ export default function DashboardShell({ roleId, roleTag, title, tagline, childr
                                                     <div
                                                         key={n.id}
                                                         className="px-4 py-3 border-b hairline hover:bg-white/60 transition-colors cursor-pointer"
-                                                        onClick={() => {
-                                                            onSectionChange?.('alerts')
-                                                            setNotifOpen(false)
-                                                        }}
+                                                        onClick={goToAlerts}
                                                     >
                                                         <div className="flex items-start gap-2.5">
                                                             <div className={'w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0 mt-0.5 ' + nColor.split(' ')[1]}>
@@ -585,10 +591,7 @@ export default function DashboardShell({ roleId, roleTag, title, tagline, childr
                                     {activeNotifications.length > 0 && (
                                         <div className="px-4 py-2.5 border-t hairline">
                                             <button
-                                                onClick={() => {
-                                                    onSectionChange?.('alerts')
-                                                    setNotifOpen(false)
-                                                }}
+                                                onClick={goToAlerts}
                                                 className="w-full text-center text-xs font-semibold text-brand-primary hover:text-brand-primary-dark transition-colors"
                                             >
                                                 {t({ es: 'Ver todas las alertas', en: 'View all alerts' })}

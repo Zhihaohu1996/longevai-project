@@ -627,7 +627,7 @@ export default function NursingDashboard() {
     /* Live incidents (Week 2 F2). Real safety events reported/reviewed across the
        care team; falls back to the frozen sample when the API is off. */
     const useLiveIncidents = flags.api.incidents && !flags.demoMode
-    const { incidents: liveIncidentsRaw } = useIncidents()
+    const { incidents: liveIncidentsRaw, isLoading: incidentsLoading, isError: incidentsError } = useIncidents({ enabled: useLiveIncidents })
     const incidentLoc = lang === 'es' ? 'es-MX' : 'en-US'
     const incidentsView = useLiveIncidents
         ? liveIncidentsRaw.map((i) => mapIncidentToView(i, incidentLoc))
@@ -1119,7 +1119,14 @@ export default function NursingDashboard() {
             {activeSection === 'incidents' && (
                 <SectionCard title={t({ es: 'Registro de incidentes y escalamiento', en: 'Incident Log & Escalation' })} icon={AlertTriangle} subtitle={t({ es: incidentsView.length + ' incidentes activos', en: incidentsView.length + ' active incidents' })}>
                     <div className="space-y-3">
-                        {incidentsView.length === 0 && (
+                        {/* Honest states: never show "all clear" while loading or broken. */}
+                        {useLiveIncidents && incidentsLoading && (
+                            <p className="text-xs text-brand-muted py-6 text-center">{t({ es: 'Cargando incidentes…', en: 'Loading incidents…' })}</p>
+                        )}
+                        {useLiveIncidents && incidentsError && !incidentsLoading && (
+                            <p className="text-xs text-red-600 py-6 text-center">{t({ es: 'No se pudieron cargar los incidentes. Verifique la conexión.', en: 'Could not load incidents. Check the connection.' })}</p>
+                        )}
+                        {!(useLiveIncidents && (incidentsLoading || incidentsError)) && incidentsView.length === 0 && (
                             <p className="text-xs text-brand-muted py-6 text-center">{t({ es: 'Sin incidentes activos. Todo en orden.', en: 'No active incidents. All clear.' })}</p>
                         )}
                         {incidentsView.map(inc => {
@@ -1128,12 +1135,12 @@ export default function NursingDashboard() {
                                 <div
                                     key={inc.id}
                                     onClick={() => setSelectedIncident(inc)}
-                                    className={`p-4 rounded-xl border cursor-pointer glass-hover ${inc.severity === 'moderate' ? 'border-amber-500/20 bg-amber-500/5' : 'border-white/60 bg-white/40'}`}
+                                    className={`p-4 rounded-xl border cursor-pointer glass-hover ${inc.severity === 'major' ? 'border-red-500/20 bg-red-500/5' : inc.severity === 'moderate' ? 'border-amber-500/20 bg-amber-500/5' : 'border-white/60 bg-white/40'}`}
                                 >
                                     <div className="flex items-center justify-between mb-2">
                                         <div className="flex items-center gap-2">
                                             <span className="text-[10px] font-mono text-brand-muted">{inc.id}</span>
-                                            <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-full border ${inc.severity === 'moderate' ? 'bg-amber-500/10 text-amber-700 border-amber-500/20' : 'bg-gray-500/10 text-gray-600 border-gray-500/20'}`}>{t(INCIDENT_SEVERITY_LABEL[inc.severity] || inc.severity)}</span>
+                                            <span className={`text-[10px] font-bold uppercase px-1.5 py-0.5 rounded-full border ${inc.severity === 'major' ? 'bg-red-500/10 text-red-700 border-red-500/20' : inc.severity === 'moderate' ? 'bg-amber-500/10 text-amber-700 border-amber-500/20' : 'bg-gray-500/10 text-gray-600 border-gray-500/20'}`}>{t(INCIDENT_SEVERITY_LABEL[inc.severity] || inc.severity)}</span>
                                             <span className="text-xs font-semibold text-brand-dark">{t(inc.type)}</span>
                                         </div>
                                         <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${escConfig.color}`}>{t(escConfig.label)}</span>

@@ -128,7 +128,8 @@ export default function ResidentReport() {
             {sendReport.isSuccess ? (
               <div className="flex items-center gap-2 text-[13px] text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-1.5">
                 <Check className="w-4 h-4 flex-shrink-0" />
-                {t({ es: 'Resumen enviado a', en: 'Summary sent to' })} <span className="font-semibold">{sendReport.data?.to}</span>
+                {t({ es: 'Resumen enviado a', en: 'Summary sent to' })}{' '}
+                <span className="font-semibold">{(sendReport.data?.sent ?? []).map((s) => s.to).join(', ')}</span>
                 <span className="text-emerald-600/70">· {t({ es: 'bandeja de salida', en: 'outbox' })}</span>
               </div>
             ) : (

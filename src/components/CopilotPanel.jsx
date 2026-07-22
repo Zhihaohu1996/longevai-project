@@ -37,19 +37,30 @@ export default function CopilotPanel({ open, onClose, residentId }) {
     setInput('')
     setTyping(true)
 
+    // Live mode follows the same gating convention as every migrated screen.
+    const live = flags.api.copilot && !flags.demoMode
     try {
       // Real backend, grounded in live data. Deterministic explainer answers
       // until an ANTHROPIC_API_KEY makes it live Claude — same endpoint either way.
-      if (flags.api.copilot) {
+      if (live) {
         const res = await copilot.mutateAsync({ question: text, residentId })
         setMessages(prev => [...prev, { role: 'ai', text: res.answer, time: now(), provider: res.provider }])
       } else {
-        // Offline / flag-off: the scripted sample so the panel is never dead.
+        // Demo mode / flag off: the clearly-canned sample script.
         await new Promise(r => setTimeout(r, 900))
         setMessages(prev => [...prev, { role: 'ai', text: t(generateResponse(text)), time: now() }])
       }
     } catch {
-      setMessages(prev => [...prev, { role: 'ai', text: t(generateResponse(text)), time: now() }])
+      // NEVER substitute fabricated clinical content for a failed live call —
+      // a clinician acting on invented data is worse than an error message.
+      setMessages(prev => [...prev, {
+        role: 'ai',
+        time: now(),
+        text: t({
+          es: 'No pude consultar los datos en este momento (sin conexión con el servidor). Intente de nuevo en unos segundos.',
+          en: "I couldn't reach the live data just now (no connection to the server). Please try again in a few seconds.",
+        }),
+      }])
     } finally {
       setTyping(false)
     }

@@ -23,8 +23,9 @@ export default function AuditLog() {
   const navigate = useNavigate()
   const { t, lang } = useLanguage()
   const [action, setAction] = useState('')
-  const { entries, total, isLoading, isError } = useAuditLog({ action: action || undefined })
+  const { entries, total, isLoading, isError, error } = useAuditLog({ action: action || undefined })
   const { integrity } = useAuditIntegrity()
+  const isForbidden = error?.status === 403
 
   const loc = lang === 'es' ? 'es-MX' : 'en-US'
   const fmt = (d) => new Date(d).toLocaleString(loc, { dateStyle: 'short', timeStyle: 'medium' })
@@ -54,7 +55,11 @@ export default function AuditLog() {
         {isError ? (
           <div className="flex flex-col items-center justify-center gap-3 py-20 text-center">
             <Lock className="w-10 h-10 text-slate-400" />
-            <p className="text-slate-600">{t({ es: 'No tiene permiso para ver la bitácora de auditoría.', en: 'You do not have permission to view the audit log.' })}</p>
+            <p className="text-slate-600">
+              {isForbidden
+                ? t({ es: 'No tiene permiso para ver la bitácora de auditoría.', en: 'You do not have permission to view the audit log.' })
+                : t({ es: 'No se pudo cargar la bitácora. Verifique la conexión e intente de nuevo.', en: 'Could not load the audit log. Check the connection and try again.' })}
+            </p>
           </div>
         ) : (
           <>

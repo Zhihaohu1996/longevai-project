@@ -5,12 +5,13 @@ const EMPTY = []
 
 /** Live safety incidents (falls, med errors, behavioral…). Defaults to the
  *  unresolved queue; pass a status to filter. */
-export function useIncidents({ status } = {}) {
+export function useIncidents({ status, enabled = true } = {}) {
   const qs = status ? `?status=${status}` : ''
   const q = useQuery({
     queryKey: ['incidents', status ?? null],
     queryFn: () => api.get(`/incidents${qs}`),
     refetchInterval: 60_000,
+    enabled, // no polling when the screen is on mock/demo mode
   })
   return {
     incidents: q.data?.data ?? EMPTY,

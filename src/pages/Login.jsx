@@ -56,16 +56,25 @@ export default function Login() {
         }
         setSubmitting(true)
         setError('')
+        let requestReached = true
         try {
             await api.post('/auth/forgot-password', { email })
-        } catch {
-            // Deliberately swallow — never signal existence via an error, either.
+        } catch (err) {
+            // Server errors are swallowed (never signal account existence), but
+            // a NETWORK failure means nothing was sent — saying "link sent"
+            // would strand the user waiting for a mail that cannot arrive.
+            if (err?.code === 'NETWORK') {
+                requestReached = false
+                setError(t({ es: 'Sin conexión con el servidor. Intente de nuevo.', en: 'No connection to the server. Please try again.' }))
+            }
         } finally {
             setSubmitting(false)
-            setNotice(t({
-                es: 'Si el correo está registrado, le enviamos un enlace para restablecer su contraseña (válido 30 minutos).',
-                en: "If the email is registered, we've sent a link to reset your password (valid 30 minutes).",
-            }))
+            if (requestReached) {
+                setNotice(t({
+                    es: 'Si el correo está registrado, le enviamos un enlace para restablecer su contraseña (válido 30 minutos).',
+                    en: "If the email is registered, we've sent a link to reset your password (valid 30 minutes).",
+                }))
+            }
         }
     }
 
