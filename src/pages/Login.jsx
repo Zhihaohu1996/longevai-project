@@ -5,6 +5,7 @@ import { RoleIcon } from '../components/RoleIcons'
 import { LogoMark } from '../components/Logo'
 import { useLanguage } from '../i18n/LanguageContext'
 import { useAuth } from '../auth/AuthContext'
+import { api } from '../lib/apiClient'
 import { routeForRole, DEV_ACCOUNTS, DEV_PASSWORD } from '../lib/roleRoutes'
 import LanguageSelector from '../components/LanguageSelector'
 
@@ -14,6 +15,8 @@ export default function Login() {
     const [showPassword, setShowPassword] = useState(false)
     const [error, setError] = useState('')
     const [submitting, setSubmitting] = useState(false)
+    const [mode, setMode] = useState('login') // 'login' | 'forgot'
+    const [notice, setNotice] = useState('')
     const navigate = useNavigate()
     const { t } = useLanguage()
     const { login } = useAuth()
@@ -40,6 +43,29 @@ export default function Login() {
             setError(mapError(err))
         } finally {
             setSubmitting(false)
+        }
+    }
+
+    // Request a password-reset link. Always shows the same confirmation (the
+    // server never reveals whether the email exists — no account enumeration).
+    const handleForgot = async (e) => {
+        e.preventDefault()
+        if (!email) {
+            setError(t({ es: 'Ingrese su correo electrónico', en: 'Enter your email' }))
+            return
+        }
+        setSubmitting(true)
+        setError('')
+        try {
+            await api.post('/auth/forgot-password', { email })
+        } catch {
+            // Deliberately swallow — never signal existence via an error, either.
+        } finally {
+            setSubmitting(false)
+            setNotice(t({
+                es: 'Si el correo está registrado, le enviamos un enlace para restablecer su contraseña (válido 30 minutos).',
+                en: "If the email is registered, we've sent a link to reset your password (valid 30 minutes).",
+            }))
         }
     }
 
@@ -97,15 +123,48 @@ export default function Login() {
 
                 <div className={`grid grid-cols-1 ${import.meta.env.DEV ? 'md:grid-cols-2' : ''} gap-5 items-start ${import.meta.env.DEV ? '' : 'max-w-md mx-auto'}`}>
                     <div className="glass-card p-7">
-                        <h2 className="text-xl font-semibold text-brand-dark mb-1">{t({ es: 'Bienvenido de nuevo', en: 'Welcome back' })}</h2>
-                        <p className="text-brand-muted text-sm mb-5">{t({ es: 'Inicie sesión para acceder a sus paneles', en: 'Sign in to access your dashboards' })}</p>
+                        <h2 className="text-xl font-semibold text-brand-dark mb-1">
+                            {mode === 'forgot'
+                                ? t({ es: 'Restablecer contraseña', en: 'Reset password' })
+                                : t({ es: 'Bienvenido de nuevo', en: 'Welcome back' })}
+                        </h2>
+                        <p className="text-brand-muted text-sm mb-5">
+                            {mode === 'forgot'
+                                ? t({ es: 'Le enviaremos un enlace para restablecerla', en: "We'll email you a link to reset it" })
+                                : t({ es: 'Inicie sesión para acceder a sus paneles', en: 'Sign in to access your dashboards' })}
+                        </p>
 
                         {error && (
                             <div className="bg-red-500/10 border border-red-500/20 text-red-700 text-sm rounded-xl px-4 py-3 mb-4">
                                 {error}
                             </div>
                         )}
+                        {notice && (
+                            <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 text-sm rounded-xl px-4 py-3 mb-4">
+                                {notice}
+                            </div>
+                        )}
 
+                        {mode === 'forgot' ? (
+                            <form onSubmit={handleForgot} className="space-y-4">
+                                <div>
+                                    <label className="block text-sm font-medium text-brand-dark mb-1.5">{t({ es: 'Correo electrónico', en: 'Email' })}</label>
+                                    <input
+                                        type="email"
+                                        value={email}
+                                        onChange={(e) => { setEmail(e.target.value); setError(''); setNotice('') }}
+                                        className="glass-input w-full px-4 py-2.5 text-sm text-brand-dark placeholder-brand-muted/50 focus:outline-none"
+                                        placeholder="you@amatista.life"
+                                    />
+                                </div>
+                                <button type="submit" disabled={submitting} className="btn-primary w-full py-3 text-[15px] disabled:opacity-60 disabled:cursor-not-allowed">
+                                    {submitting ? t({ es: 'Enviando…', en: 'Sending…' }) : t({ es: 'Enviar enlace', en: 'Send reset link' })}
+                                </button>
+                                <button type="button" onClick={() => { setMode('login'); setError(''); setNotice('') }} className="w-full text-center text-sm text-brand-accent hover:text-brand-accent-dark transition-colors">
+                                    {t({ es: '← Volver a iniciar sesión', en: '← Back to sign in' })}
+                                </button>
+                            </form>
+                        ) : (
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <div>
                                 <label className="block text-sm font-medium text-brand-dark mb-1.5">{t({ es: 'Correo electrónico', en: 'Email' })}</label>
@@ -143,7 +202,7 @@ export default function Login() {
                                     <input type="checkbox" className="rounded border-brand-muted/30 bg-white/60 text-brand-accent focus:ring-brand-accent" />
                                     {t({ es: 'Recordarme', en: 'Remember me' })}
                                 </label>
-                                <button type="button" className="text-brand-accent hover:text-brand-accent-dark transition-colors">
+                                <button type="button" onClick={() => { setMode('forgot'); setError(''); setNotice('') }} className="text-brand-accent hover:text-brand-accent-dark transition-colors">
                                     {t({ es: '¿Olvidó su contraseña?', en: 'Forgot password?' })}
                                 </button>
                             </div>
@@ -158,6 +217,7 @@ export default function Login() {
                                     : t({ es: 'Iniciar Sesión', en: 'Sign In' })}
                             </button>
                         </form>
+                        )}
                     </div>
 
                     {import.meta.env.DEV && (

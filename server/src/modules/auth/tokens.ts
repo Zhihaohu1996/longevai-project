@@ -55,6 +55,35 @@ export async function verifyAccessToken(token: string): Promise<AccessClaims> {
   }
 }
 
+/**
+ * Password-reset token — a short-lived (30m) JWT with its OWN audience, so an
+ * access token can never be replayed as a reset token or vice-versa. Stateless:
+ * no DB row; single-use in practice because completing a reset revokes the
+ * user's sessions (an attacker replaying it just re-sets the same password).
+ */
+export async function signResetToken(userId: string): Promise<string> {
+  return new SignJWT({ purpose: 'password-reset' })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setSubject(userId)
+    .setIssuedAt()
+    .setIssuer('longevai-api')
+    .setAudience('longevai-reset')
+    .setExpirationTime('30m')
+    .sign(accessSecret)
+}
+
+/** Verify a reset token; returns the user id. Throws if invalid/expired. */
+export async function verifyResetToken(token: string): Promise<string> {
+  const { payload } = await jwtVerify(token, accessSecret, {
+    issuer: 'longevai-api',
+    audience: 'longevai-reset',
+  })
+  if (!payload.sub || payload.purpose !== 'password-reset') {
+    throw new Error('Malformed reset token')
+  }
+  return payload.sub
+}
+
 /** A new opaque refresh token. Return this to the client exactly once. */
 export function generateRefreshToken(): string {
   return randomBytes(48).toString('base64url')

@@ -21,6 +21,7 @@ import Patient360Dashboard from './pages/Patient360Dashboard'
 import PatientPortal from './pages/PatientPortal'
 import DummyDashboard from './pages/DummyDashboard'
 import ResidentReport from './pages/ResidentReport'
+import ResetPassword from './pages/ResetPassword'
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -78,6 +79,7 @@ export default function App() {
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<Login />} />
+              <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/hub" element={<ProtectedRoute><DashboardHub /></ProtectedRoute>} />
               <Route path="/dashboard/ceo" element={<ProtectedRoute role="CEO"><CEODashboard /></ProtectedRoute>} />
               <Route path="/dashboard/gerontologist" element={<ProtectedRoute role="GERONTOLOGIST"><GerontologistDashboard /></ProtectedRoute>} />

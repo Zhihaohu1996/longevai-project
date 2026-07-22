@@ -6,10 +6,13 @@ import { appendAudit } from '../../lib/audit.js'
 import { unauthorized } from '../../lib/errors.js'
 import { env, isProd } from '../../config/env.js'
 import { hashPassword, verifyPassword } from './password.js'
+import { sendMail } from '../../lib/mailer/index.js'
 import {
   signAccessToken,
   generateRefreshToken,
   hashRefreshToken,
+  signResetToken,
+  verifyResetToken,
   ttlToMs,
 } from './tokens.js'
 import { ACCESS_COOKIE, REFRESH_COOKIE, requireAuth } from '../rbac/guard.js'
@@ -27,6 +30,13 @@ import { permissionsFor } from '../rbac/permissions.js'
 const LoginBody = z.object({
   email: z.string().email().max(190),
   password: z.string().min(1).max(200),
+})
+
+const ForgotBody = z.object({ email: z.string().email().max(190) })
+const ResetBody = z.object({
+  token: z.string().min(1).max(2000),
+  // Same floor as a JWT secret's spirit — a real minimum, not theater.
+  password: z.string().min(10, 'Password must be at least 10 characters').max(200),
 })
 
 // A real argon2id hash of a random value. Verified against when the email does
@@ -192,6 +202,90 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       })
     }
     clearAuthCookies(reply)
+    return { ok: true }
+  })
+
+  /**
+   * Request a password reset. ALWAYS returns ok — never reveal whether an email
+   * exists (account enumeration defence). If the user exists, a reset link is
+   * mailed (to the outbox until SMTP is configured).
+   */
+  app.post('/auth/forgot-password', async (req) => {
+    const { email } = ForgotBody.parse(req.body)
+    const user = await prisma.user.findFirst({
+      where: { email, isActive: true },
+      select: { id: true, orgId: true, email: true, fullName: true, language: true },
+    })
+
+    if (user) {
+      const token = await signResetToken(user.id)
+      const appUrl = (req.headers.origin as string) ?? 'http://localhost:5173'
+      const link = `${appUrl}/reset-password?token=${token}`
+      const es = user.language === 'ES'
+      await sendMail(
+        user.orgId,
+        {
+          to: user.email,
+          subject: es ? 'Restablecer su contraseña — LongevAi' : 'Reset your password — LongevAi',
+          text: es
+            ? `Hola ${user.fullName},\n\nRecibimos una solicitud para restablecer su contraseña. Abra el siguiente enlace (válido por 30 minutos):\n\n${link}\n\nSi usted no lo solicitó, ignore este correo; su contraseña no cambiará.\n\n— Equipo LongevAi`
+            : `Hi ${user.fullName},\n\nWe received a request to reset your password. Open the link below (valid for 30 minutes):\n\n${link}\n\nIf you didn't request this, ignore this email; your password won't change.\n\n— LongevAi Team`,
+          meta: { kind: 'password-reset', userId: user.id },
+        },
+        null,
+      )
+      await appendAudit({
+        orgId: user.orgId,
+        action: AuditAction.UPDATE,
+        entityType: 'PasswordReset',
+        entityId: user.id,
+        actorUserId: user.id,
+        metadata: { stage: 'requested' },
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+      })
+    }
+
+    return { ok: true }
+  })
+
+  /** Complete a password reset with the token from the email. */
+  app.post('/auth/reset-password', async (req) => {
+    const { token, password } = ResetBody.parse(req.body)
+
+    let userId: string
+    try {
+      userId = await verifyResetToken(token)
+    } catch {
+      throw unauthorized('Invalid or expired reset link')
+    }
+
+    const user = await prisma.user.findFirst({
+      where: { id: userId, isActive: true },
+      select: { id: true, orgId: true, role: true },
+    })
+    if (!user) throw unauthorized('Invalid or expired reset link')
+
+    const passwordHash = await hashPassword(password)
+    await prisma.user.update({ where: { id: user.id }, data: { passwordHash } })
+    // Invalidate every existing session — a reset should log other devices out.
+    await prisma.refreshToken.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    })
+
+    await appendAudit({
+      orgId: user.orgId,
+      action: AuditAction.UPDATE,
+      entityType: 'PasswordReset',
+      entityId: user.id,
+      actorUserId: user.id,
+      actorRole: user.role,
+      metadata: { stage: 'completed' },
+      ip: req.ip,
+      userAgent: req.headers['user-agent'],
+    })
+
     return { ok: true }
   })
 
