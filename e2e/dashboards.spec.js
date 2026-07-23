@@ -64,6 +64,16 @@ test.describe('real-data dashboards render', () => {
     await expect(panel.getByText(/control glucémico/i).first()).toBeVisible()
   })
 
+  test('Nutritionist: MRP shopping list with the 15% waste buffer', async ({ page }) => {
+    await loginAs(page, 'nutriologo@longevai.test')
+    await page.goto('/dashboard/nutritionist')
+    await page.getByRole('button', { name: /Lista de Compras|Shopping List/i }).first().click()
+    const panel = page.locator('div.glass-card').filter({ hasText: 'Lista de compras MRP — datos reales' }).last()
+    await expect(panel).toBeVisible()
+    await expect(panel.getByText(/merma 15%/)).toBeVisible()
+    await expect(panel.getByText(/Insumos a comprar/)).toBeVisible()
+  })
+
   test('Chef: service list with the zero-tolerance conflict banner', async ({ page }) => {
     await loginAs(page, 'chef@longevai.test')
     await page.goto('/dashboard/chef')

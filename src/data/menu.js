@@ -54,3 +54,20 @@ export function useMenu(enabled = true) {
     isError: q.isError,
   }
 }
+
+const EMPTY_LIST = { totalServings: 0, dishes: EMPTY, items: EMPTY, wasteFactor: 1.15, days: 7 }
+
+/** The MRP shopping list — the aggregated purchase list for the coming week's
+ *  planned menu (servings × recipe × 15% waste). Read-only, chef + nutrition. */
+export function useShoppingList(enabled = true, days = 7) {
+  const q = useQuery({
+    queryKey: ['shopping-list', days],
+    enabled,
+    queryFn: () => api.get(`/menu/shopping-list?days=${days}`),
+  })
+  return {
+    list: q.data ?? EMPTY_LIST,
+    isLoading: q.isLoading,
+    isError: q.isError,
+  }
+}

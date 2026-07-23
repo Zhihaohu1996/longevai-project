@@ -20,6 +20,7 @@ import {
 import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import ServiceTodayPanel from '../components/ServiceTodayPanel'
+import ShoppingListPanel from '../components/ShoppingListPanel'
 
 /* ================================================================
    DISPLAY LABEL MAPS
@@ -836,6 +837,7 @@ export default function ChefDashboard() {
             {/* ---- SECTION: PURCHASE LOG ---- */}
             {activeSection === 'purchases' && (
                 <div className="space-y-6">
+                    {flags.api.menu && !flags.demoMode && <ShoppingListPanel />}
                     {/* Weekly Cost Analytics */}
                     <SectionCard title={t({ es: 'Tendencia de costos semanales', en: 'Weekly Cost Trend' })} icon={DollarSign} subtitle={t({ es: 'Desglose de costos de alimentos, insumos y desperdicio', en: 'Food, supplies, and waste cost breakdown' })}>
                         <div className="h-56">

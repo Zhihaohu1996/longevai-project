@@ -16,6 +16,7 @@ import {
 import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import MenuMatrixPanel from '../components/MenuMatrixPanel'
+import ShoppingListPanel from '../components/ShoppingListPanel'
 import { useAlertNotifications } from '../data/notifications'
 
 /* ================================================================
@@ -681,6 +682,7 @@ export default function NutritionistDashboard() {
             )}
 
             {/* ── SECTION: SHOPPING LIST ── */}
+            {menuLive && activeSection === 'shopping' && <ShoppingListPanel />}
             {activeSection === 'shopping' && (
                 <SectionCard title={t({ es: 'Lista de compras del centro', en: 'Facility Shopping List' })} icon={ShoppingCart} subtitle={t({ es: 'Lista semanal optimizada -- todos los pacientes combinados', en: 'Weekly optimized list -- all residents combined' })}>
                     {(() => {
