@@ -6,7 +6,7 @@ import { appendAudit } from '../../lib/audit.js'
 import { notFound } from '../../lib/errors.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
 import { validateDish, type DishRow, type RestrictionRow } from './validation.js'
-import { buildShoppingList, type IngredientLine, type MenuSlot } from './mrp.js'
+import { buildShoppingList, deriveStockStatus, type IngredientLine, type MenuSlot } from './mrp.js'
 
 /**
  * Smart kitchen (Module 7) — dish catalog, dietary restrictions and the
@@ -36,6 +36,10 @@ const MenuDay = z.object({
 const ShoppingQuery = z.object({
   // Planning horizon in days from today (default a week).
   days: z.coerce.number().int().min(1).max(31).default(7),
+})
+
+const StockPatch = z.object({
+  stockQty: z.number().finite().min(0).max(1_000_000),
 })
 
 const AssignBody = z.object({
@@ -233,6 +237,85 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
         ingredients: dishIngredients(e.dish),
       }))
       return { from: today, days, ...buildShoppingList(slots) }
+    },
+  )
+
+  // Real-time kitchen inventory: stock per ingredient with the derived
+  // traffic-light status AND the coming week's need from the SAME aggregator
+  // as the shopping list — so "stock vs need" is one honest join by code+unit.
+  app.get(
+    '/inventory',
+    { preHandler: [requireAuth, requirePermission('menu:read')] },
+    async (req) => {
+      const user = req.user!
+      const today = dateOnly(new Date())
+      const until = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)
+      const [items, entries] = await Promise.all([
+        prisma.inventoryItem.findMany({
+          where: { orgId: user.orgId },
+          orderBy: { nameEs: 'asc' },
+          select: { id: true, code: true, nameEs: true, nameEn: true, unit: true, stockQty: true, minQty: true, updatedAt: true },
+        }),
+        prisma.menuEntry.findMany({
+          where: { orgId: user.orgId, date: { gte: today, lt: until } },
+          select: { dish: { select: DISH_SELECT } },
+        }),
+      ])
+      const list = buildShoppingList(entries.map((e) => ({
+        dishCode: e.dish.code,
+        dishName: { es: e.dish.nameEs, en: e.dish.nameEn },
+        ingredients: dishIngredients(e.dish),
+      })))
+      const needByKey = new Map(list.items.map((i) => [`${i.code}|${i.unit}`, i.buyQty]))
+      return {
+        data: items.map((i) => {
+          const stockQty = i.stockQty.toNumber()
+          const minQty = i.minQty.toNumber()
+          return {
+            id: i.id,
+            code: i.code,
+            name: { es: i.nameEs, en: i.nameEn },
+            unit: i.unit,
+            stockQty,
+            minQty,
+            weeklyNeed: needByKey.get(`${i.code}|${i.unit}`) ?? 0,
+            status: deriveStockStatus(stockQty, minQty),
+            updatedAt: i.updatedAt,
+          }
+        }),
+      }
+    },
+  )
+
+  // The chef's daily stock count — their one write surface.
+  app.patch(
+    '/inventory/:id',
+    { preHandler: [requireAuth, requirePermission('inventory:write')] },
+    async (req) => {
+      const { id } = IdParam.parse(req.params)
+      const body = StockPatch.parse(req.body)
+      const user = req.user!
+      const existing = await prisma.inventoryItem.findFirst({ where: { id, orgId: user.orgId }, select: { id: true, code: true, minQty: true } })
+      if (!existing) throw notFound('Inventory item not found')
+      const updated = await prisma.inventoryItem.update({
+        where: { id },
+        data: { stockQty: body.stockQty, updatedById: user.id },
+        select: { id: true, code: true, stockQty: true, minQty: true },
+      })
+      await appendAudit({
+        orgId: user.orgId,
+        action: AuditAction.UPDATE,
+        entityType: 'InventoryItem',
+        entityId: id,
+        actorUserId: user.id,
+        actorRole: user.role,
+        metadata: { code: existing.code, stockQty: body.stockQty },
+        ip: req.ip,
+        userAgent: req.headers['user-agent'],
+      })
+      const stockQty = updated.stockQty.toNumber()
+      const minQty = updated.minQty.toNumber()
+      return { id: updated.id, code: updated.code, stockQty, minQty, status: deriveStockStatus(stockQty, minQty) }
     },
   )
 

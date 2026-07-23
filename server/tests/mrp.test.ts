@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildShoppingList, WASTE_FACTOR, type MenuSlot } from '../src/modules/menu/mrp.js'
+import { buildShoppingList, deriveStockStatus, WASTE_FACTOR, type MenuSlot } from '../src/modules/menu/mrp.js'
 
 /**
  * The MRP shopping-list aggregator is pure — these tests pin the serving
@@ -60,5 +60,20 @@ describe('buildShoppingList', () => {
     ])
     const units = l.items.filter((i) => i.code === 'EGG').map((i) => i.unit).sort()
     expect(units).toEqual(['g', 'pza'])
+  })
+})
+
+describe('deriveStockStatus', () => {
+  it('is OK at or above the minimum', () => {
+    expect(deriveStockStatus(100, 100)).toBe('OK')
+    expect(deriveStockStatus(150, 100)).toBe('OK')
+  })
+  it('is LOW below the minimum but above half of it', () => {
+    expect(deriveStockStatus(99, 100)).toBe('LOW')
+    expect(deriveStockStatus(51, 100)).toBe('LOW')
+  })
+  it('is CRITICAL at or below half the minimum (and at zero)', () => {
+    expect(deriveStockStatus(50, 100)).toBe('CRITICAL')
+    expect(deriveStockStatus(0, 100)).toBe('CRITICAL')
   })
 })

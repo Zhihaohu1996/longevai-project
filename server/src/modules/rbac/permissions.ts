@@ -56,6 +56,10 @@ export const PERMISSIONS = [
   'menu:read',
   'menu:write',
 
+  // Kitchen stock counts. Reads travel with menu:read; the WRITE is the chef's
+  // one write surface — the doc has the kitchen reconciling inventory daily.
+  'inventory:write',
+
   // Staff-only surfaces. FAMILY/RESIDENT hold resident:read for their OWN
   // record, but must never reach the clinical report or the org-grounded
   // copilot — those reveal raw alerts/vitals/meds the family-safe wellness
@@ -108,10 +112,11 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   [Role.PSYCHOLOGIST]: [...CLINICAL_READER, 'assessment:write', 'note:write'],
   [Role.PHYSIOTHERAPIST]: [...CLINICAL_READER, 'vitals:write', 'assessment:write', 'note:write'],
   // Nutrition owns meal-adherence data AND the menu/restriction design.
-  [Role.NUTRITIONIST]: [...CLINICAL_READER, 'vitals:write', 'meal:write', 'assessment:write', 'note:write', 'menu:write'],
+  [Role.NUTRITIONIST]: [...CLINICAL_READER, 'vitals:write', 'meal:write', 'assessment:write', 'note:write', 'menu:write', 'inventory:write'],
 
-  // Kitchen. No clinical record access — menus/allergens + who is/ isn't eating.
-  [Role.CHEF]: ['org:read', 'resident:read', 'meal:read', 'menu:read'],
+  // Kitchen. No clinical record access — menus/allergens + who is/ isn't
+  // eating. inventory:write is the chef's one write: daily stock counts.
+  [Role.CHEF]: ['org:read', 'resident:read', 'meal:read', 'menu:read', 'inventory:write'],
 
   // Highest-frequency data entry point: vitals, meals, incidents. May raise and
   // acknowledge alerts, and log team notes.

@@ -45,6 +45,17 @@ export type ShoppingList = {
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
+export type StockStatus = 'OK' | 'LOW' | 'CRITICAL'
+
+/** Traffic-light stock status (doc: 🟢 adequate · 🟡 low, reorder · 🔴 critical,
+ *  substitute required): at/above minimum = OK, above half the minimum = LOW,
+ *  at/below half = CRITICAL. */
+export function deriveStockStatus(stockQty: number, minQty: number): StockStatus {
+  if (stockQty >= minQty) return 'OK'
+  if (stockQty > minQty / 2) return 'LOW'
+  return 'CRITICAL'
+}
+
 /** Aggregate a flat list of planned menu slots into the shopping list. */
 export function buildShoppingList(slots: MenuSlot[], wasteFactor = WASTE_FACTOR): ShoppingList {
   // Per-dish serving counts (keyed by dish code).

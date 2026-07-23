@@ -200,6 +200,20 @@ describe('MENU — the kitchen cross-validator surface', () => {
     expect(await status(cookies.enfermeria, 'GET', '/menu')).toBe(200)
     expect(await status(cookies.enfermeria, 'POST', `/residents/${miguelId}/menu`, { date: new Date().toISOString(), mealType: 'SNACK', dishCode: 'GELATINA_LIGHT' })).toBe(403)
   })
+  it('the chef reads inventory AND owns the stock count (their one write); nurse/family cannot write', async () => {
+    const res = await inj(cookies.chef, 'GET', '/inventory')
+    expect(res.statusCode).toBe(200)
+    const { data } = res.json() as { data: Array<{ id: string; stockQty: number; status: string; weeklyNeed: number }> }
+    expect(data.length).toBeGreaterThan(0)
+    expect(['OK', 'LOW', 'CRITICAL']).toContain(data[0]!.status)
+    // chef PATCH = allowed (write back the same value; self-cleaning)
+    const item = data[0]!
+    expect(await status(cookies.chef, 'PATCH', `/inventory/${item.id}`, { stockQty: item.stockQty })).toBe(200)
+    // nurse reads, but must not write stock; family fully blocked
+    expect(await status(cookies.enfermeria, 'GET', '/inventory')).toBe(200)
+    expect(await status(cookies.enfermeria, 'PATCH', `/inventory/${item.id}`, { stockQty: 1 })).toBe(403)
+    expect(await status(cookies.family, 'GET', '/inventory')).toBe(403)
+  })
   it('the chef reads the MRP shopping list (aggregated with the waste buffer); family cannot', async () => {
     const res = await inj(cookies.chef, 'GET', '/menu/shopping-list?days=7')
     expect(res.statusCode).toBe(200)

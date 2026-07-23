@@ -35,6 +35,7 @@ const TABLES = [
   'menu_entries',
   'dietary_restrictions',
   'dishes',
+  'inventory_items',
   'medications',
   'meal_adherence',
   'consents',

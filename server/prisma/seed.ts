@@ -520,6 +520,38 @@ async function main(): Promise<void> {
     console.log(`  ${rows.length} menu entries (today 7 green/1 amber/1 red + 6-day rotation for the MRP list)`)
   }
 
+  // --- Kitchen inventory: stock per ingredient code ------------------------
+  // Same codes the recipes use, so stock joins the MRP weekly need. Demo
+  // state: most adequate, LECHE low (reorder), NUEZ critical (substitute).
+  const existingInventory = await prisma.inventoryItem.count()
+  if (existingInventory === 0) {
+    const chefUserId = users.get(Role.CHEF)!
+    const inv = (code: string, nameEs: string, nameEn: string, unit: string, stockQty: number, minQty: number) =>
+      ({ orgId: org.id, code, nameEs, nameEn, unit, stockQty, minQty, updatedById: chefUserId })
+    await prisma.inventoryItem.createMany({
+      data: [
+        inv('AVENA', 'Avena', 'Oats', 'g', 2000, 600),
+        inv('PLATANO', 'Plátano', 'Banana', 'g', 1500, 700),
+        inv('LECHE', 'Leche', 'Milk', 'ml', 1800, 3000), // LOW — below min, above half
+        inv('HUEVO', 'Huevo', 'Egg', 'pza', 30, 18),
+        inv('ACEITE', 'Aceite', 'Oil', 'ml', 900, 100),
+        inv('YOGUR', 'Yogur', 'Yogurt', 'g', 1600, 900),
+        inv('NUEZ', 'Nuez', 'Walnuts', 'g', 60, 150), // CRITICAL — at/below half the min
+        inv('MIEL', 'Miel', 'Honey', 'g', 400, 120),
+        inv('POLLO', 'Pollo', 'Chicken', 'g', 2200, 900),
+        inv('ZANAHORIA', 'Zanahoria', 'Carrot', 'g', 2500, 1200),
+        inv('CALABAZA', 'Calabaza', 'Squash', 'g', 2400, 1400),
+        inv('PESCADO', 'Pescado', 'Fish', 'g', 2600, 1900),
+        inv('PAPA', 'Papa', 'Potato', 'g', 3200, 2200),
+        inv('RES', 'Res', 'Beef', 'g', 1400, 1000),
+        inv('LENTEJA', 'Lenteja', 'Lentils', 'g', 1500, 1000),
+        inv('AZUCAR', 'Azúcar', 'Sugar', 'g', 500, 50),
+        inv('GELATINA', 'Gelatina light', 'Sugar-free gelatin', 'g', 900, 700),
+      ],
+    })
+    console.log('  17 inventory items (LECHE low, NUEZ critical)')
+  }
+
   // --- Family access: Jane sees ONLY Elena ---------------------------------
   const familyUserId = users.get(Role.FAMILY)!
   await prisma.residentAccess.upsert({

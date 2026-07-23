@@ -571,6 +571,26 @@ model Dish {
   @@map("dishes")
 }
 
+// Kitchen stock per ingredient code — the SAME codes the dish recipes use, so
+// stock joins directly to the MRP shopping list's weekly need. Status
+// (OK/LOW/CRITICAL) is DERIVED vs minQty in the app layer, never stored.
+model InventoryItem {
+  id          String   @id @default(cuid())
+  orgId       String
+  code        String   @db.VarChar(40)
+  nameEs      String   @db.VarChar(120)
+  nameEn      String   @db.VarChar(120)
+  unit        String   @db.VarChar(16)
+  stockQty    Decimal  @db.Decimal(10, 2)
+  minQty      Decimal  @db.Decimal(10, 2)
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([orgId, code])
+  @@map("inventory_items")
+}
+
 // One menu slot: which dish a resident gets for a given date + meal. The slot
 // is unique — assigning again REPLACES the dish (validated on write and on
 // every read, so a restriction added later re-flags an existing menu).
