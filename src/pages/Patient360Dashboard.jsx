@@ -16,6 +16,7 @@ import { flags } from '../lib/config'
 import UnifiedRecordPanel from '../components/UnifiedRecordPanel'
 import ResidentDataPanel from '../components/ResidentDataPanel'
 import AssessmentPanel from '../components/AssessmentPanel'
+import CareCyclePanel from '../components/CareCyclePanel'
 import { useAlertNotifications } from '../data/notifications'
 
 /* ================================================================
@@ -574,6 +575,7 @@ export default function Patient360Dashboard() {
             </div>
 
             {useLive && activeSection === 'overview' && <UnifiedRecordPanel />}
+            {useLive && activeSection === 'overview' && <CareCyclePanel />}
             {activeSection === 'overview' && <OverviewSection t={t} r={r} statusLabel={statusLabel} st={st} onOpenAlerts={() => setActiveSection('alerts')} />}
             {useLive && activeSection === 'clinical' && <ResidentDataPanel show="vitals" />}
             {useLive && activeSection === 'clinical' && <ResidentDataPanel show="medications" />}

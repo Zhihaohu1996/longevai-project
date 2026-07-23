@@ -53,4 +53,19 @@ test.describe('real-data dashboards render', () => {
     await expect(panel.locator('p.text-lg').first()).toHaveText('Miguel Santos')
     await expect(panel.getByText('Consentimientos:')).toBeVisible()
   })
+
+  test('Geriatrician: real 16-week cycle, phase & milestones', async ({ page }) => {
+    await loginAs(page, 'geriatra@longevai.test')
+    await page.goto('/dashboard/geriatrician')
+    const panel = page.locator('div.glass-card').filter({ hasText: 'Ciclo de 16 semanas — datos reales' }).last()
+    await expect(panel).toBeVisible()
+    // Default resident = highest risk (Miguel, week 15) → near closure.
+    await expect(panel.getByText(/Semana 15/)).toBeVisible()
+    await expect(panel.getByText('Hitos del ciclo')).toBeVisible()
+    // Switch to Rosa (week 8) → sits on the mid-cycle milestone.
+    const sel = panel.locator('select').first()
+    const rosaValue = await sel.locator('option', { hasText: 'Rosa' }).first().getAttribute('value')
+    await sel.selectOption(rosaValue)
+    await expect(panel.getByText(/Monitoreo semanal/)).toBeVisible()
+  })
 })

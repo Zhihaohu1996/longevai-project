@@ -15,6 +15,7 @@ import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import AlertsPanel from '../components/AlertsPanel'
 import OverviewPanel from '../components/OverviewPanel'
+import CareCyclePanel from '../components/CareCyclePanel'
 import { useAlertNotifications } from '../data/notifications'
 
 
@@ -346,6 +347,7 @@ export default function GeriatricianDashboard() {
 
                     {/* Cross-role real-data (Week 2 A-4/A-10): the same facility overview
                         and alerts the nurse sees, so the picture is consistent across roles. */}
+                    {flags.api.alerts && !flags.demoMode && <CareCyclePanel />}
                     {flags.api.alerts && !flags.demoMode && <OverviewPanel />}
                     {flags.api.alerts && !flags.demoMode && <AlertsPanel />}
 
