@@ -54,6 +54,27 @@ test.describe('real-data dashboards render', () => {
     await expect(panel.getByText('Consentimientos:')).toBeVisible()
   })
 
+  test('Nutritionist: cross-validated menu matrix (7 green, 1 amber, 1 red)', async ({ page }) => {
+    await loginAs(page, 'nutriologo@longevai.test')
+    await page.goto('/dashboard/nutritionist')
+    await page.getByRole('button', { name: /Matriz de menú|Menu Matrix/i }).first().click()
+    const panel = page.locator('div.glass-card').filter({ hasText: 'Matriz de menú de hoy — datos reales' }).last()
+    await expect(panel).toBeVisible()
+    await expect(panel.getByText('1 en conflicto')).toBeVisible()
+    await expect(panel.getByText(/control glucémico/i).first()).toBeVisible()
+  })
+
+  test('Chef: service list with the zero-tolerance conflict banner', async ({ page }) => {
+    await loginAs(page, 'chef@longevai.test')
+    await page.goto('/dashboard/chef')
+    // The panel lives in the 'service' section — navigate there first.
+    await page.getByRole('button', { name: /Servicio del Día|Today'?s Service/i }).first().click()
+    const panel = page.locator('div.glass-card').filter({ hasText: 'Servicio de hoy — datos reales' }).last()
+    await expect(panel).toBeVisible()
+    await expect(panel.getByText(/NO SERVIR/)).toBeVisible()
+    await expect(panel.getByText(/Miguel Santos.*Flan casero/).first()).toBeVisible()
+  })
+
   test('Geriatrician: 4-quadrant evolution derived from real series', async ({ page }) => {
     await loginAs(page, 'geriatra@longevai.test')
     await page.goto('/dashboard/geriatrician')

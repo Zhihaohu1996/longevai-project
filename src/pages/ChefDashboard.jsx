@@ -18,6 +18,8 @@ import {
     Building2, Globe, Pencil, Save, Activity
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { flags } from '../lib/config'
+import ServiceTodayPanel from '../components/ServiceTodayPanel'
 
 /* ================================================================
    DISPLAY LABEL MAPS
@@ -422,6 +424,7 @@ export default function ChefDashboard() {
             {/* ---- SECTION: ALLERGEN ALERTS ---- */}
             {activeSection === 'allergens' && (
                 <div className="space-y-6">
+                    {flags.api.menu && !flags.demoMode && <ServiceTodayPanel />}
                     {/* Allergen Status Overview */}
                     <div className={`glass-card border-2 p-4 ${unconfirmedAllergens > 0 ? 'border-red-400/40 bg-red-500/10' : 'border-emerald-400/40 bg-emerald-500/10'}`}>
                         <div className="flex items-center gap-2 mb-1">
@@ -531,6 +534,7 @@ export default function ChefDashboard() {
             {/* ---- SECTION: TODAY'S SERVICE (Kanban) ---- */}
             {activeSection === 'service' && (
                 <div className="space-y-6">
+                    {flags.api.menu && !flags.demoMode && <ServiceTodayPanel />}
                     {/* Meal Service Selector */}
                     <div className="glass-card p-4">
                         <div className="flex items-center gap-3 flex-wrap">

@@ -14,6 +14,9 @@ import {
     Building2, Globe, Pencil, Save
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { flags } from '../lib/config'
+import MenuMatrixPanel from '../components/MenuMatrixPanel'
+import { useAlertNotifications } from '../data/notifications'
 
 /* ================================================================
    PER-RESIDENT DATA
@@ -365,6 +368,9 @@ export default function NutritionistDashboard() {
     const handleAcknowledge = (key) => { persistAck({ ...acknowledgedItems, [key]: new Date().toLocaleString() }) }
 
     const data = RESIDENT_DATA[selectedResident.id]
+    const useLive = flags.api.alerts && !flags.demoMode
+    const menuLive = flags.api.menu && !flags.demoMode
+    const alertNotifs = useAlertNotifications(useLive)
     const latestAdherence = data.mealAdherence.length > 0 ? data.mealAdherence[data.mealAdherence.length - 1].overall : 0
     const pendingCount = data.menuMatrix.reduce((sum, day) => sum + ['breakfast', 'lunch', 'dinner', 'snacks'].filter(m => day[m].status === 'pending').length, 0)
     const conflictCount = data.menuMatrix.reduce((sum, day) => sum + ['breakfast', 'lunch', 'dinner', 'snacks'].filter(m => day[m].status === 'conflict').length, 0)
@@ -377,7 +383,7 @@ export default function NutritionistDashboard() {
             badges={[]}
             activeSection={activeSection}
             onSectionChange={setActiveSection}
-            notifications={NUTRITION_ALERTS.map(a => ({ ...a, message: t(a.message), area: t(a.area), time: t(a.time) }))}
+            notifications={useLive ? alertNotifs : NUTRITION_ALERTS.map(a => ({ ...a, message: t(a.message), area: t(a.area), time: t(a.time) }))}
         >
             {/* Date Bar + Profile Button */}
             <div className="flex items-center justify-between mb-4 px-1">
@@ -439,6 +445,7 @@ export default function NutritionistDashboard() {
             </div>
 
             {/* ── SECTION: MENU MATRIX ── */}
+            {menuLive && activeSection === 'menu' && <MenuMatrixPanel />}
             {activeSection === 'menu' && (
                 <SectionCard title={t({ es: 'Matriz de menú semanal', en: 'Weekly Menu Matrix' })} icon={ClipboardList} subtitle={`${selectedResident.name} -- ${t(selectedResident.dietType)}${t({ es: '', en: ' diet' })}`}>
                     <div className="overflow-x-auto">
@@ -490,6 +497,7 @@ export default function NutritionistDashboard() {
             )}
 
             {/* ── SECTION: RESTRICTIONS ── */}
+            {menuLive && activeSection === 'restrictions' && <MenuMatrixPanel />}
             {activeSection === 'restrictions' && (
                 <SectionCard title={t({ es: 'Validador cruzado de restricciones', en: 'Restriction Cross-Validator' })} icon={ShieldCheck} subtitle={`${selectedResident.name} -- ${t({ es: 'restricciones dietéticas y verificación de alérgenos', en: 'dietary restrictions and allergen checks' })}`}>
                     {data.restrictions.length === 0 || data.restrictions[0].severity === 'none' ? (
