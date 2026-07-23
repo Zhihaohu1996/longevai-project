@@ -21,6 +21,7 @@ import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import ServiceTodayPanel from '../components/ServiceTodayPanel'
 import ShoppingListPanel from '../components/ShoppingListPanel'
+import InventoryPanel from '../components/InventoryPanel'
 
 /* ================================================================
    DISPLAY LABEL MAPS
@@ -673,6 +674,7 @@ export default function ChefDashboard() {
             {/* ---- SECTION: INVENTORY ---- */}
             {activeSection === 'inventory' && (
                 <div className="space-y-6">
+                    {flags.api.menu && !flags.demoMode && <InventoryPanel />}
                     {/* Inventory Overview Cards */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <StatCard icon={Package} label={t({ es: 'Total de artículos', en: 'Total Items' })} value={INVENTORY_ITEMS.length} color="brand" />

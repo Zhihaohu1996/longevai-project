@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/apiClient'
 
 const EMPTY = []
@@ -53,6 +53,27 @@ export function useMenu(enabled = true) {
     isLoading: q.isLoading,
     isError: q.isError,
   }
+}
+
+/** Kitchen stock with derived traffic-light status + the weekly need from the
+ *  same MRP aggregator the shopping list uses. */
+export function useInventory(enabled = true) {
+  const q = useQuery({
+    queryKey: ['inventory'],
+    enabled,
+    queryFn: () => api.get('/inventory'),
+    refetchInterval: 60_000,
+  })
+  return { items: q.data?.data ?? EMPTY, isLoading: q.isLoading, isError: q.isError }
+}
+
+/** The chef's stock count update — invalidates the inventory list on success. */
+export function useUpdateStock() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, stockQty }) => api.patch(`/inventory/${id}`, { stockQty }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['inventory'] }),
+  })
 }
 
 const EMPTY_LIST = { totalServings: 0, dishes: EMPTY, items: EMPTY, wasteFactor: 1.15, days: 7 }

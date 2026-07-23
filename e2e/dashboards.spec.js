@@ -64,6 +64,16 @@ test.describe('real-data dashboards render', () => {
     await expect(panel.getByText(/control glucémico/i).first()).toBeVisible()
   })
 
+  test('Chef: real-time inventory traffic light with MRP weekly need', async ({ page }) => {
+    await loginAs(page, 'chef@longevai.test')
+    await page.goto('/dashboard/chef')
+    await page.getByRole('button', { name: /^Inventario$|^Inventory$/i }).first().click()
+    const panel = page.locator('div.glass-card').filter({ hasText: 'Inventario en tiempo real — datos reales' }).last()
+    await expect(panel).toBeVisible()
+    await expect(panel.getByText(/insumo\(s\) bajo mínimo/)).toBeVisible()
+    await expect(panel.getByText(/Crítico — sustituir/).first()).toBeVisible()
+  })
+
   test('Nutritionist: MRP shopping list with the 15% waste buffer', async ({ page }) => {
     await loginAs(page, 'nutriologo@longevai.test')
     await page.goto('/dashboard/nutritionist')
