@@ -15,6 +15,18 @@ export function useResidentCareCycle(residentId) {
   return { cycle: q.data?.cycle ?? null, isLoading: q.isLoading, isError: q.isError }
 }
 
+/** The 4-quadrant evolution report (Physical/Nutritional/Emotional/Clinical vs.
+ *  Week-1 baseline), derived server-side from the real assessment/meal/vitals
+ *  series inside the active cycle. quadrant=null when no active cycle. */
+export function useCareCycleQuadrant(residentId) {
+  const q = useQuery({
+    queryKey: ['carecycle-quadrant', residentId],
+    enabled: !!residentId,
+    queryFn: () => api.get(`/residents/${residentId}/carecycle/quadrant`),
+  })
+  return { quadrant: q.data?.quadrant ?? null, isLoading: q.isLoading, isError: q.isError }
+}
+
 /** All active cycles in the org (facility roster). */
 export function useCareCycles(enabled = true) {
   const q = useQuery({

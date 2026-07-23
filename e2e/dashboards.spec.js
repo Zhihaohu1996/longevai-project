@@ -54,6 +54,18 @@ test.describe('real-data dashboards render', () => {
     await expect(panel.getByText('Consentimientos:')).toBeVisible()
   })
 
+  test('Geriatrician: 4-quadrant evolution derived from real series', async ({ page }) => {
+    await loginAs(page, 'geriatra@longevai.test')
+    await page.goto('/dashboard/geriatrician')
+    await page.getByRole('button', { name: /Gráficas de Evolución|Evolution Charts/i }).first().click()
+    const panel = page.locator('div.glass-card').filter({ hasText: 'Evolución de 4 cuadrantes — datos reales' }).last()
+    await expect(panel).toBeVisible()
+    // Delta chips + both charts' legends (baseline/current/target radar, 4-dim lines).
+    await expect(panel.getByText(/pts vs base/).first()).toBeVisible()
+    await expect(panel.getByText('Línea base').first()).toBeVisible()
+    await expect(panel.getByText('Nutricional').first()).toBeVisible()
+  })
+
   test('Geriatrician: real 16-week cycle, phase & milestones', async ({ page }) => {
     await loginAs(page, 'geriatra@longevai.test')
     await page.goto('/dashboard/geriatrician')

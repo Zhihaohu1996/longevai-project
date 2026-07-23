@@ -16,6 +16,7 @@ import { flags } from '../lib/config'
 import AlertsPanel from '../components/AlertsPanel'
 import OverviewPanel from '../components/OverviewPanel'
 import CareCyclePanel from '../components/CareCyclePanel'
+import QuadrantPanel from '../components/QuadrantPanel'
 import { useAlertNotifications } from '../data/notifications'
 
 
@@ -495,6 +496,7 @@ export default function GeriatricianDashboard() {
             )}
 
             {/* SECTION: EVOLUTION CHARTS */}
+            {flags.api.alerts && !flags.demoMode && activeSection === 'evolution' && <QuadrantPanel />}
             {activeSection === 'evolution' && (
                 <div className="space-y-6">
                     <SectionCard title={t({ es: 'Radar de 4 Cuadrantes', en: '4-Quadrant Radar' })} icon={BarChart3} subtitle={t({ es: 'Basal vs Actual vs Objetivo', en: 'Baseline vs Current vs Target' }) + ' -- ' + selectedResident.name}>
