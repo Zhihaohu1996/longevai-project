@@ -1,11 +1,12 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { AuditAction, CareCycleStatus, Prisma } from '@prisma/client'
+import { AssessmentType, AuditAction, CareCycleStatus, Prisma } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
 import { appendAudit } from '../../lib/audit.js'
 import { notFound, conflict } from '../../lib/errors.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
-import { toCareCycleDTO, DEFAULT_MILESTONES, MILESTONE_CATALOG } from './service.js'
+import { toCareCycleDTO, DEFAULT_MILESTONES, MILESTONE_CATALOG, currentWeek } from './service.js'
+import { computeQuadrant } from './quadrant.js'
 
 /**
  * CareCycle — the 16-week integral care cycle ("Modelo Plenitud"). Reads return
@@ -55,6 +56,52 @@ export async function carecycleRoutes(app: FastifyInstance): Promise<void> {
         select: { id: true, residentId: true, cycleNumber: true, status: true, startDate: true, lengthWeeks: true, ...CYCLE_INCLUDE },
       })
       return { cycle: cycle ? toCareCycleDTO(cycle) : null }
+    },
+  )
+
+  // The 4-quadrant evolution report (Physical/Nutritional/Emotional/Clinical
+  // vs. the Week-1 baseline) — DERIVED from the real assessment, meal and
+  // vitals series inside the active cycle's window. { quadrant: null } when
+  // the resident has no active cycle.
+  app.get(
+    '/residents/:residentId/carecycle/quadrant',
+    { preHandler: [requireAuth, requirePermission('carecycle:read')] },
+    async (req) => {
+      const { residentId } = ResidentParam.parse(req.params)
+      const user = req.user!
+      await assertResidentInScope(req, residentId)
+      const cycle = await prisma.careCycle.findFirst({
+        where: { residentId, orgId: user.orgId, status: CareCycleStatus.ACTIVE },
+        orderBy: { cycleNumber: 'desc' },
+        select: { id: true, startDate: true, lengthWeeks: true },
+      })
+      if (!cycle) return { quadrant: null }
+
+      const [assessments, meals, vitals] = await Promise.all([
+        prisma.assessment.findMany({
+          where: { residentId, orgId: user.orgId, type: { in: [AssessmentType.BARTHEL, AssessmentType.GDS] }, assessedAt: { gte: cycle.startDate } },
+          select: { type: true, score: true, assessedAt: true },
+        }),
+        prisma.mealAdherence.findMany({
+          where: { residentId, orgId: user.orgId, date: { gte: cycle.startDate } },
+          select: { percent: true, date: true },
+        }),
+        prisma.vitalSign.findMany({
+          where: { residentId, orgId: user.orgId, measuredAt: { gte: cycle.startDate } },
+          select: { type: true, value: true, measuredAt: true },
+        }),
+      ])
+      const week0 = currentWeek(cycle.startDate, cycle.lengthWeeks)
+      return {
+        quadrant: computeQuadrant(
+          cycle.startDate,
+          week0,
+          cycle.lengthWeeks,
+          assessments.map((a) => ({ type: a.type, score: a.score.toNumber(), assessedAt: a.assessedAt })),
+          meals.map((m) => ({ percent: m.percent, date: m.date })),
+          vitals.map((v) => ({ type: v.type, value: v.value.toNumber(), measuredAt: v.measuredAt })),
+        ),
+      }
     },
   )
 

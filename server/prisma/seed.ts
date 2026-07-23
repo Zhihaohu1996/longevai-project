@@ -301,21 +301,45 @@ async function main(): Promise<void> {
       detail?: object; assessedAt: Date; assessedById: string
     }> = []
 
-    // GDS (0..15, higher = worse): 8 weekly points, gently improving under care.
-    const gdsTracks = [
-      { id: elena, start: 6, end: 4 },
-      { id: rosa, start: 8, end: 5 },
-      { id: miguel, start: 11, end: 9 },
-    ]
-    for (const trk of gdsTracks) {
-      for (let w = 7; w >= 0; w--) {
-        const progress = (7 - w) / 7
-        const score = Math.round(trk.start + (trk.end - trk.start) * progress)
-        rows.push({ orgId: org.id, residentId: trk.id, type: AssessmentType.GDS, score, assessedAt: weeksAgo(w), assessedById: psychId })
+    // Weekly series spanning each resident's WHOLE care cycle (Elena week 12,
+    // Rosa 8, Miguel 15 — must match the carecycle seed below) so the
+    // 4-quadrant report has a true Week-1 baseline to compare against.
+    // END VALUES are unchanged (GDS 4/5/9, Barthel 85/70/55, TUG 12/16/22) so
+    // every latest-per-type consumer (wellness, report, copilot) is stable.
+    const pushWeeklyTrack = (
+      type: AssessmentType,
+      assessedById: string,
+      tracks: { id: string; weeks: number; start: number; end: number }[],
+    ) => {
+      for (const trk of tracks) {
+        const span = trk.weeks - 1
+        for (let w = span; w >= 0; w--) {
+          const score = Math.round(trk.start + (trk.end - trk.start) * ((span - w) / span))
+          rows.push({ orgId: org.id, residentId: trk.id, type, score, assessedAt: weeksAgo(w), assessedById })
+        }
       }
     }
 
-    // WHOQOL (0..100 overall + four domains).
+    // GDS (0..15, higher = worse), gently improving under care.
+    pushWeeklyTrack(AssessmentType.GDS, psychId, [
+      { id: elena, weeks: 12, start: 7, end: 4 },
+      { id: rosa, weeks: 8, start: 8, end: 5 },
+      { id: miguel, weeks: 15, start: 12, end: 9 },
+    ])
+    // Barthel (0..100 ADL independence, higher = better).
+    pushWeeklyTrack(AssessmentType.BARTHEL, geriatraId, [
+      { id: elena, weeks: 12, start: 75, end: 85 },
+      { id: rosa, weeks: 8, start: 62, end: 70 },
+      { id: miguel, weeks: 15, start: 45, end: 55 },
+    ])
+    // TUG (seconds, lower = better).
+    pushWeeklyTrack(AssessmentType.TUG, physioId, [
+      { id: elena, weeks: 12, start: 16, end: 12 },
+      { id: rosa, weeks: 8, start: 19, end: 16 },
+      { id: miguel, weeks: 15, start: 28, end: 22 },
+    ])
+
+    // WHOQOL (0..100 overall + four domains) — one recent point.
     const whoqol = [
       { id: elena, d: { physical: 68, psychological: 72, social: 65, environment: 74 } },
       { id: rosa, d: { physical: 60, psychological: 58, social: 52, environment: 70 } },
@@ -326,37 +350,8 @@ async function main(): Promise<void> {
       rows.push({ orgId: org.id, residentId: q.id, type: AssessmentType.WHOQOL, score: overall, detail: q.d, assessedAt: weeksAgo(1), assessedById: psychId })
     }
 
-    // Barthel (0..100 ADL independence, higher = better) and TUG (seconds,
-    // lower = better): 8 weekly points each, gently improving under therapy.
-    // END VALUES match the previous single-point seed (85/70/55 and 12/16/22)
-    // so every latest-per-type consumer (wellness, report, copilot) is stable.
-    const barthelTracks = [
-      { id: elena, start: 78, end: 85 },
-      { id: rosa, start: 62, end: 70 },
-      { id: miguel, start: 48, end: 55 },
-    ]
-    const tugTracks = [
-      { id: elena, start: 15, end: 12 },
-      { id: rosa, start: 19, end: 16 },
-      { id: miguel, start: 26, end: 22 },
-    ]
-    for (const trk of barthelTracks) {
-      for (let w = 7; w >= 0; w--) {
-        const progress = (7 - w) / 7
-        const score = Math.round(trk.start + (trk.end - trk.start) * progress)
-        rows.push({ orgId: org.id, residentId: trk.id, type: AssessmentType.BARTHEL, score, assessedAt: weeksAgo(w), assessedById: geriatraId })
-      }
-    }
-    for (const trk of tugTracks) {
-      for (let w = 7; w >= 0; w--) {
-        const progress = (7 - w) / 7
-        const score = Math.round(trk.start + (trk.end - trk.start) * progress)
-        rows.push({ orgId: org.id, residentId: trk.id, type: AssessmentType.TUG, score, assessedAt: weeksAgo(w), assessedById: physioId })
-      }
-    }
-
     await prisma.assessment.createMany({ data: rows })
-    console.log(`  ${rows.length} assessments (GDS trajectory + WHOQOL + Barthel + TUG)`)
+    console.log(`  ${rows.length} assessments (GDS/Barthel/TUG full-cycle trajectories + WHOQOL)`)
   }
 
   // --- Team notes (Week 2 / Fase 2) — cross-discipline observations --------
