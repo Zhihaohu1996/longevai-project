@@ -558,6 +558,9 @@ model Dish {
   texture   DishTexture @default(NORMAL)
   allergens Json
   attributes Json?
+  // Recipe lines for the MRP shopping list: [{ code, nameEs, nameEn, qty, unit }]
+  // per single serving. The purchase quantity = qty × servings × waste factor.
+  ingredients Json?
   isActive  Boolean     @default(true)
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt

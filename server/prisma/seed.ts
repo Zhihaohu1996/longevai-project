@@ -441,21 +441,23 @@ async function main(): Promise<void> {
   // UI), so the 2-alert demo baseline is untouched.
   const existingDishes = await prisma.dish.count()
   if (existingDishes === 0) {
-    const dishes: Array<{ code: string; nameEs: string; nameEn: string; texture: DishTexture; allergens: string[]; attributes?: object }> = [
-      { code: 'AVENA_FRUTA', nameEs: 'Avena con fruta', nameEn: 'Oatmeal with fruit', texture: DishTexture.SOFT, allergens: ['GLUTEN'] },
-      { code: 'HUEVOS_REVUELTOS', nameEs: 'Huevos revueltos', nameEn: 'Scrambled eggs', texture: DishTexture.SOFT, allergens: ['EGG'] },
-      { code: 'YOGUR_NUEZ', nameEs: 'Yogur con nuez y miel', nameEn: 'Yogurt with nuts & honey', texture: DishTexture.SOFT, allergens: ['DAIRY', 'NUTS'], attributes: { highSugar: true } },
-      { code: 'POLLO_VERDURAS', nameEs: 'Pollo con verduras al vapor', nameEn: 'Chicken with steamed vegetables', texture: DishTexture.NORMAL, allergens: [] },
-      { code: 'CREMA_CALABAZA', nameEs: 'Crema de calabaza', nameEn: 'Squash cream soup', texture: DishTexture.PUREED, allergens: ['DAIRY'] },
-      { code: 'PESCADO_VAPOR', nameEs: 'Pescado al vapor con puré', nameEn: 'Steamed fish with mash', texture: DishTexture.SOFT, allergens: ['FISH', 'DAIRY'] },
-      { code: 'RES_GUISADA', nameEs: 'Res guisada con papa', nameEn: 'Beef stew with potato', texture: DishTexture.NORMAL, allergens: [], attributes: { redMeat: true } },
-      { code: 'PURE_RES', nameEs: 'Puré de res con verdura', nameEn: 'Pureed beef with vegetables', texture: DishTexture.PUREED, allergens: [], attributes: { redMeat: true } },
-      { code: 'SOPA_LENTEJAS', nameEs: 'Sopa de lentejas', nameEn: 'Lentil soup', texture: DishTexture.SOFT, allergens: [] },
-      { code: 'FLAN_CASERO', nameEs: 'Flan casero', nameEn: 'Homemade flan', texture: DishTexture.SOFT, allergens: ['DAIRY', 'EGG'], attributes: { highSugar: true } },
-      { code: 'GELATINA_LIGHT', nameEs: 'Gelatina sin azúcar', nameEn: 'Sugar-free gelatin', texture: DishTexture.SOFT, allergens: [] },
+    // ing(code, es, en, qty, unit) — per single serving; drives the MRP list.
+    const ing = (code: string, nameEs: string, nameEn: string, qty: number, unit: string) => ({ code, nameEs, nameEn, qty, unit })
+    const dishes: Array<{ code: string; nameEs: string; nameEn: string; texture: DishTexture; allergens: string[]; attributes?: object; ingredients: object[] }> = [
+      { code: 'AVENA_FRUTA', nameEs: 'Avena con fruta', nameEn: 'Oatmeal with fruit', texture: DishTexture.SOFT, allergens: ['GLUTEN'], ingredients: [ing('AVENA', 'Avena', 'Oats', 60, 'g'), ing('PLATANO', 'Plátano', 'Banana', 80, 'g'), ing('LECHE', 'Leche', 'Milk', 200, 'ml')] },
+      { code: 'HUEVOS_REVUELTOS', nameEs: 'Huevos revueltos', nameEn: 'Scrambled eggs', texture: DishTexture.SOFT, allergens: ['EGG'], ingredients: [ing('HUEVO', 'Huevo', 'Egg', 2, 'pza'), ing('ACEITE', 'Aceite', 'Oil', 5, 'ml')] },
+      { code: 'YOGUR_NUEZ', nameEs: 'Yogur con nuez y miel', nameEn: 'Yogurt with nuts & honey', texture: DishTexture.SOFT, allergens: ['DAIRY', 'NUTS'], attributes: { highSugar: true }, ingredients: [ing('YOGUR', 'Yogur', 'Yogurt', 150, 'g'), ing('NUEZ', 'Nuez', 'Walnuts', 20, 'g'), ing('MIEL', 'Miel', 'Honey', 15, 'g')] },
+      { code: 'POLLO_VERDURAS', nameEs: 'Pollo con verduras al vapor', nameEn: 'Chicken with steamed vegetables', texture: DishTexture.NORMAL, allergens: [], ingredients: [ing('POLLO', 'Pollo', 'Chicken', 150, 'g'), ing('ZANAHORIA', 'Zanahoria', 'Carrot', 80, 'g'), ing('CALABAZA', 'Calabaza', 'Squash', 80, 'g')] },
+      { code: 'CREMA_CALABAZA', nameEs: 'Crema de calabaza', nameEn: 'Squash cream soup', texture: DishTexture.PUREED, allergens: ['DAIRY'], ingredients: [ing('CALABAZA', 'Calabaza', 'Squash', 200, 'g'), ing('LECHE', 'Leche', 'Milk', 100, 'ml')] },
+      { code: 'PESCADO_VAPOR', nameEs: 'Pescado al vapor con puré', nameEn: 'Steamed fish with mash', texture: DishTexture.SOFT, allergens: ['FISH', 'DAIRY'], ingredients: [ing('PESCADO', 'Pescado', 'Fish', 150, 'g'), ing('PAPA', 'Papa', 'Potato', 120, 'g'), ing('LECHE', 'Leche', 'Milk', 50, 'ml')] },
+      { code: 'RES_GUISADA', nameEs: 'Res guisada con papa', nameEn: 'Beef stew with potato', texture: DishTexture.NORMAL, allergens: [], attributes: { redMeat: true }, ingredients: [ing('RES', 'Res', 'Beef', 150, 'g'), ing('PAPA', 'Papa', 'Potato', 120, 'g')] },
+      { code: 'PURE_RES', nameEs: 'Puré de res con verdura', nameEn: 'Pureed beef with vegetables', texture: DishTexture.PUREED, allergens: [], attributes: { redMeat: true }, ingredients: [ing('RES', 'Res', 'Beef', 120, 'g'), ing('ZANAHORIA', 'Zanahoria', 'Carrot', 80, 'g')] },
+      { code: 'SOPA_LENTEJAS', nameEs: 'Sopa de lentejas', nameEn: 'Lentil soup', texture: DishTexture.SOFT, allergens: [], ingredients: [ing('LENTEJA', 'Lenteja', 'Lentils', 90, 'g'), ing('ZANAHORIA', 'Zanahoria', 'Carrot', 60, 'g')] },
+      { code: 'FLAN_CASERO', nameEs: 'Flan casero', nameEn: 'Homemade flan', texture: DishTexture.SOFT, allergens: ['DAIRY', 'EGG'], attributes: { highSugar: true }, ingredients: [ing('LECHE', 'Leche', 'Milk', 120, 'ml'), ing('HUEVO', 'Huevo', 'Egg', 1, 'pza'), ing('AZUCAR', 'Azúcar', 'Sugar', 30, 'g')] },
+      { code: 'GELATINA_LIGHT', nameEs: 'Gelatina sin azúcar', nameEn: 'Sugar-free gelatin', texture: DishTexture.SOFT, allergens: [], ingredients: [ing('GELATINA', 'Gelatina light', 'Sugar-free gelatin', 120, 'g')] },
     ]
     await prisma.dish.createMany({ data: dishes.map((d) => ({ orgId: org.id, ...d, attributes: d.attributes ?? {} })) })
-    console.log(`  ${dishes.length} dishes (institutional catalog)`)
+    console.log(`  ${dishes.length} dishes (institutional catalog + recipes)`)
   }
 
   const existingRestrictions = await prisma.dietaryRestriction.count()
@@ -482,28 +484,40 @@ async function main(): Promise<void> {
     const today = new Date()
     const day = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()))
     const dishByCode = new Map((await prisma.dish.findMany({ where: { orgId: org.id }, select: { id: true, code: true } })).map((d) => [d.code, d.id]))
-    const slot = (residentIdx: number, mealType: MealType, code: string) => ({
+    const slot = (residentIdx: number, when: Date, mealType: MealType, code: string) => ({
       orgId: org.id,
       residentId: createdResidents[residentIdx]!,
       dishId: dishByCode.get(code)!,
-      date: day,
+      date: when,
       mealType,
       createdById: nutriId,
     })
-    await prisma.menuEntry.createMany({
-      data: [
-        slot(0, MealType.BREAKFAST, 'AVENA_FRUTA'),
-        slot(0, MealType.LUNCH, 'PURE_RES'), //        AMBER — no-red-meat preference
-        slot(0, MealType.DINNER, 'PESCADO_VAPOR'),
-        slot(1, MealType.BREAKFAST, 'HUEVOS_REVUELTOS'),
-        slot(1, MealType.LUNCH, 'POLLO_VERDURAS'),
-        slot(1, MealType.DINNER, 'SOPA_LENTEJAS'),
-        slot(2, MealType.BREAKFAST, 'AVENA_FRUTA'),
-        slot(2, MealType.LUNCH, 'RES_GUISADA'),
-        slot(2, MealType.DINNER, 'FLAN_CASERO'), //    RED — high sugar vs glucose control
-      ],
-    })
-    console.log("  9 menu entries (today's matrix: 7 green, 1 amber, 1 red)")
+    // TODAY — the exact matrix the Nutrition/Chef panels validate live.
+    const rows = [
+      slot(0, day, MealType.BREAKFAST, 'AVENA_FRUTA'),
+      slot(0, day, MealType.LUNCH, 'PURE_RES'), //        AMBER — no-red-meat preference
+      slot(0, day, MealType.DINNER, 'PESCADO_VAPOR'),
+      slot(1, day, MealType.BREAKFAST, 'HUEVOS_REVUELTOS'),
+      slot(1, day, MealType.LUNCH, 'POLLO_VERDURAS'),
+      slot(1, day, MealType.DINNER, 'SOPA_LENTEJAS'),
+      slot(2, day, MealType.BREAKFAST, 'AVENA_FRUTA'),
+      slot(2, day, MealType.LUNCH, 'RES_GUISADA'),
+      slot(2, day, MealType.DINNER, 'FLAN_CASERO'), //    RED — high sugar vs glucose control
+    ]
+    // Next 6 days — a deterministic rotation so the weekly MRP list has volume.
+    const B = ['AVENA_FRUTA', 'HUEVOS_REVUELTOS', 'YOGUR_NUEZ']
+    const L = ['POLLO_VERDURAS', 'RES_GUISADA', 'SOPA_LENTEJAS', 'PESCADO_VAPOR']
+    const D = ['CREMA_CALABAZA', 'SOPA_LENTEJAS', 'PESCADO_VAPOR', 'GELATINA_LIGHT']
+    for (let d = 1; d <= 6; d++) {
+      const when = new Date(day.getTime() + d * 24 * 60 * 60 * 1000)
+      for (let r = 0; r < 3; r++) {
+        rows.push(slot(r, when, MealType.BREAKFAST, B[(d + r) % B.length]!))
+        rows.push(slot(r, when, MealType.LUNCH, L[(d + r) % L.length]!))
+        rows.push(slot(r, when, MealType.DINNER, D[(d + r) % D.length]!))
+      }
+    }
+    await prisma.menuEntry.createMany({ data: rows })
+    console.log(`  ${rows.length} menu entries (today 7 green/1 amber/1 red + 6-day rotation for the MRP list)`)
   }
 
   // --- Family access: Jane sees ONLY Elena ---------------------------------

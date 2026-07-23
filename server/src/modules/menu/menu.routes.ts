@@ -6,6 +6,7 @@ import { appendAudit } from '../../lib/audit.js'
 import { notFound } from '../../lib/errors.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
 import { validateDish, type DishRow, type RestrictionRow } from './validation.js'
+import { buildShoppingList, type IngredientLine, type MenuSlot } from './mrp.js'
 
 /**
  * Smart kitchen (Module 7) — dish catalog, dietary restrictions and the
@@ -32,13 +33,18 @@ const MenuDay = z.object({
   date: z.coerce.date().optional(),
 })
 
+const ShoppingQuery = z.object({
+  // Planning horizon in days from today (default a week).
+  days: z.coerce.number().int().min(1).max(31).default(7),
+})
+
 const AssignBody = z.object({
   date: z.coerce.date(),
   mealType: z.nativeEnum(MealType),
   dishCode: CODE,
 })
 
-const DISH_SELECT = { id: true, code: true, nameEs: true, nameEn: true, texture: true, allergens: true, attributes: true } as const
+const DISH_SELECT = { id: true, code: true, nameEs: true, nameEn: true, texture: true, allergens: true, attributes: true, ingredients: true } as const
 type DishRecord = Prisma.DishGetPayload<{ select: typeof DISH_SELECT }>
 
 const toDishRow = (d: DishRecord): DishRow => ({
@@ -56,6 +62,8 @@ const toDishDTO = (d: DishRecord) => ({
   allergens: (d.allergens ?? []) as string[],
   attributes: (d.attributes ?? {}) as Record<string, boolean>,
 })
+
+const dishIngredients = (d: DishRecord): IngredientLine[] => (d.ingredients ?? []) as IngredientLine[]
 
 const dateOnly = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
 
@@ -200,6 +208,31 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
           restrictions: byResident.get(e.residentId) ?? [],
         })),
       }
+    },
+  )
+
+  // The MRP shopping list — the optimized purchase list for the next N days'
+  // planned menu (servings per dish → ingredients × servings × 15% waste).
+  // A pure aggregation the chef and nutritionist both read.
+  app.get(
+    '/menu/shopping-list',
+    { preHandler: [requireAuth, requirePermission('menu:read')] },
+    async (req) => {
+      const user = req.user!
+      const { days } = ShoppingQuery.parse(req.query)
+      const today = dateOnly(new Date())
+      const until = new Date(today.getTime() + days * 24 * 60 * 60 * 1000)
+
+      const entries = await prisma.menuEntry.findMany({
+        where: { orgId: user.orgId, date: { gte: today, lt: until } },
+        select: { dish: { select: DISH_SELECT } },
+      })
+      const slots: MenuSlot[] = entries.map((e) => ({
+        dishCode: e.dish.code,
+        dishName: { es: e.dish.nameEs, en: e.dish.nameEn },
+        ingredients: dishIngredients(e.dish),
+      }))
+      return { from: today, days, ...buildShoppingList(slots) }
     },
   )
 

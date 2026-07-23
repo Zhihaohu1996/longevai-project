@@ -200,6 +200,15 @@ describe('MENU — the kitchen cross-validator surface', () => {
     expect(await status(cookies.enfermeria, 'GET', '/menu')).toBe(200)
     expect(await status(cookies.enfermeria, 'POST', `/residents/${miguelId}/menu`, { date: new Date().toISOString(), mealType: 'SNACK', dishCode: 'GELATINA_LIGHT' })).toBe(403)
   })
+  it('the chef reads the MRP shopping list (aggregated with the waste buffer); family cannot', async () => {
+    const res = await inj(cookies.chef, 'GET', '/menu/shopping-list?days=7')
+    expect(res.statusCode).toBe(200)
+    const list = res.json() as { wasteFactor: number; items: Array<{ netQty: number; buyQty: number }>; dishes: unknown[] }
+    expect(list.wasteFactor).toBeCloseTo(1.15)
+    expect(list.items.length).toBeGreaterThan(0)
+    expect(list.items[0]!.buyQty).toBeGreaterThanOrEqual(list.items[0]!.netQty)
+    expect(await status(cookies.family, 'GET', '/menu/shopping-list')).toBe(403)
+  })
 })
 
 describe('OWNER — the only admin', () => {
