@@ -12,6 +12,11 @@ import {
     Trash2, FileText, Stethoscope, Flag, Milestone, User, MapPin
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { flags } from '../lib/config'
+import UnifiedRecordPanel from '../components/UnifiedRecordPanel'
+import ResidentDataPanel from '../components/ResidentDataPanel'
+import AssessmentPanel from '../components/AssessmentPanel'
+import { useAlertNotifications } from '../data/notifications'
 
 /* ================================================================
    MODULE-SCOPE MOCK DATA — single source of truth per resident
@@ -522,6 +527,9 @@ export default function Patient360Dashboard() {
         setExtraNotes(prev => ({ ...prev, [r.id]: (prev[r.id] || []).filter(n => n.id !== id) }))
     }
 
+    const useLive = flags.api.alerts && !flags.demoMode
+    const alertNotifs = useAlertNotifications(useLive)
+
     return (
         <DashboardShell
             roleId="patient-360"
@@ -531,7 +539,7 @@ export default function Patient360Dashboard() {
             badges={[]}
             activeSection={activeSection}
             onSectionChange={setActiveSection}
-            notifications={r.alerts.map(a => ({ ...a, message: t(a.message), area: t(a.area), time: t(a.time) }))}
+            notifications={useLive ? alertNotifs : r.alerts.map(a => ({ ...a, message: t(a.message), area: t(a.area), time: t(a.time) }))}
         >
             {/* ── RESIDENT SELECTOR BAR ── */}
             <div className="glass-card p-4 mb-6">
@@ -565,12 +573,24 @@ export default function Patient360Dashboard() {
                 </div>
             </div>
 
+            {useLive && activeSection === 'overview' && <UnifiedRecordPanel />}
             {activeSection === 'overview' && <OverviewSection t={t} r={r} statusLabel={statusLabel} st={st} onOpenAlerts={() => setActiveSection('alerts')} />}
+            {useLive && activeSection === 'clinical' && <ResidentDataPanel show="vitals" />}
+            {useLive && activeSection === 'clinical' && <ResidentDataPanel show="medications" />}
             {activeSection === 'clinical' && <ClinicalSection t={t} r={r} onSelectMed={setSelectedMed} />}
+            {useLive && activeSection === 'assessments' && (
+                <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                    <AssessmentPanel show="barthel" />
+                    <AssessmentPanel show="gds" />
+                </div>
+            )}
             {activeSection === 'assessments' && <AssessmentsSection t={t} r={r} />}
             {activeSection === 'therapies' && <TherapiesSection t={t} r={r} />}
+            {useLive && activeSection === 'alerts' && <ResidentDataPanel show="alerts" />}
+            {useLive && activeSection === 'alerts' && <ResidentDataPanel show="incidents" />}
             {activeSection === 'alerts' && <AlertsSection t={t} r={r} onSelectAlert={setSelectedAlert} onSelectIncident={setSelectedIncident} />}
             {activeSection === 'timeline' && <TimelineSection t={t} r={r} onSelectMilestone={setSelectedMilestone} />}
+            {useLive && activeSection === 'notes' && <ResidentDataPanel show="notes" />}
             {activeSection === 'notes' && (
                 <NotesSection
                     t={t}

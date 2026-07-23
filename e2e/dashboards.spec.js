@@ -29,4 +29,28 @@ test.describe('real-data dashboards render', () => {
     await loginAs(page, 'family@longevai.test')
     await expect(page.getByText(/Bienestar|Wellbeing/i).first()).toBeVisible()
   })
+
+  test('Physiotherapist: real Barthel + TUG trajectories', async ({ page }) => {
+    await loginAs(page, 'fisio@longevai.test')
+    await expect(page.getByText('Índice de Barthel — datos reales')).toBeVisible()
+    await expect(page.getByText(/TUG \(levántate y anda\)/)).toBeVisible()
+    await expect(page.getByText(/Riesgo de caída/)).toBeVisible()
+  })
+
+  test('Family doctor: real vitals trends + hypoglycemia cutoff', async ({ page }) => {
+    await loginAs(page, 'medico@longevai.test')
+    await expect(page.getByText('Signos vitales — datos reales')).toBeVisible()
+    await expect(page.getByText(/Presión arterial \(30 días\)/)).toBeVisible()
+    await expect(page.getByText(/Hipoglucemia/)).toBeVisible()
+  })
+
+  test('Patient 360: unified real record, highest-risk resident first', async ({ page }) => {
+    await loginAs(page, 'geriatra@longevai.test')
+    await page.goto('/dashboard/patient-360')
+    const panel = page.locator('div.glass-card').filter({ hasText: 'Expediente unificado — datos reales' }).last()
+    await expect(panel).toBeVisible()
+    // Identity strip (not the hidden <option> entries): riskLevel desc → Miguel (RED) first.
+    await expect(panel.locator('p.text-lg').first()).toHaveText('Miguel Santos')
+    await expect(panel.getByText('Consentimientos:')).toBeVisible()
+  })
 })
