@@ -19,6 +19,7 @@ import { incidentRoutes } from './modules/incidents/incidents.routes.js'
 import { assessmentRoutes } from './modules/assessments/assessments.routes.js'
 import { noteRoutes } from './modules/notes/notes.routes.js'
 import { carecycleRoutes } from './modules/carecycle/carecycle.routes.js'
+import { menuRoutes } from './modules/menu/menu.routes.js'
 import { consentRoutes } from './modules/consents/consents.routes.js'
 import { auditRoutes } from './modules/audit/audit.routes.js'
 import { overviewRoutes } from './modules/overview/overview.routes.js'
@@ -52,7 +53,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   })
 
   await app.register(rateLimit, {
-    max: 300,
+    // The E2E suite drives 30+ dashboard loads from one IP inside a minute —
+    // give dev the same headroom the auth scope already gets; prod stays tight.
+    max: isProd ? 300 : 1500,
     timeWindow: '1 minute',
     // Login is bruteforce-able; it gets its own tighter budget below.
     keyGenerator: (req) => req.ip,
@@ -90,7 +93,8 @@ export async function buildApp(): Promise<FastifyInstance> {
         // Tighter budget on credential endpoints — brute-force defence in prod.
         // Dev/demo needs headroom to switch between many roles quickly without
         // tripping "too many attempts", so relax it off-production only.
-        await scoped.register(rateLimit, { max: isProd ? 10 : 100, timeWindow: '1 minute' })
+        // (The E2E suite alone makes ~4 auth calls × 30 fresh contexts a minute.)
+        await scoped.register(rateLimit, { max: isProd ? 10 : 300, timeWindow: '1 minute' })
         await scoped.register(authRoutes)
       })
       // Domain routes (all enforce requireAuth + permission + org/resident scope).
@@ -104,6 +108,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       await v1.register(assessmentRoutes)
       await v1.register(noteRoutes)
       await v1.register(carecycleRoutes)
+      await v1.register(menuRoutes)
       await v1.register(consentRoutes)
       await v1.register(auditRoutes)
       await v1.register(overviewRoutes)

@@ -159,6 +159,23 @@ enum AssessmentType {
   BMI // Body Mass Index
 }
 
+// How a resident's diet is constrained — the clinical inputs of the kitchen
+// cross-validator (Module 7 "Smart Kitchen", P0 zero-error tolerance).
+enum RestrictionType {
+  ALLERGY // zero tolerance — any hit is a hard conflict
+  INTOLERANCE // digestive/clinical intolerance (e.g. lactose)
+  MEDICAL // condition-driven, e.g. SUGAR_CONTROLLED for diabetes
+  TEXTURE // dysphagia: the dish must be at least this soft
+  PREFERENCE // cultural/personal — flags a review, not a hard block
+}
+
+// How a dish is served (dysphagia scale, coarser → finer).
+enum DishTexture {
+  NORMAL
+  SOFT
+  PUREED
+}
+
 // Lifecycle of a resident's 16-week integral care cycle ("Modelo Plenitud").
 enum CareCycleStatus {
   ACTIVE // currently running
@@ -297,6 +314,8 @@ model Resident {
   assessments   Assessment[]
   teamNotes     Note[]
   careCycles    CareCycle[]
+  restrictions  DietaryRestriction[]
+  menuEntries   MenuEntry[]
 
   @@index([orgId, riskLevel])
   @@index([orgId, isSynthetic])
@@ -500,6 +519,75 @@ model Note {
   @@index([residentId, createdAt])
   @@index([orgId, area])
   @@map("notes")
+}
+
+// ---------------------------------------------------------------------------
+// Smart kitchen (Module 7) — dish catalog, dietary restrictions, menu matrix
+// ---------------------------------------------------------------------------
+
+// A resident's active dietary constraint. `code` is a canonical UPPERCASE
+// token (NUTS, DAIRY, GLUTEN, SUGAR_CONTROLLED, SOFT_TEXTURE, NO_RED_MEAT…)
+// the cross-validator matches against dish allergens/attributes.
+model DietaryRestriction {
+  id          String          @id @default(cuid())
+  orgId       String
+  residentId  String
+  type        RestrictionType
+  code        String          @db.VarChar(40)
+  note        String?         @db.VarChar(255)
+  isActive    Boolean         @default(true)
+  createdById String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@index([residentId, isActive])
+  @@map("dietary_restrictions")
+}
+
+// The institutional dish catalog — a FIXED INPUT in the doc's terms. Allergens
+// is a JSON string[] of allergen codes; attributes carries boolean flags the
+// MEDICAL/PREFERENCE rules read (highSugar, redMeat, highSodium…).
+model Dish {
+  id        String      @id @default(cuid())
+  orgId     String
+  code      String      @db.VarChar(60)
+  nameEs    String      @db.VarChar(120)
+  nameEn    String      @db.VarChar(120)
+  texture   DishTexture @default(NORMAL)
+  allergens Json
+  attributes Json?
+  isActive  Boolean     @default(true)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  menuEntries MenuEntry[]
+
+  @@unique([orgId, code])
+  @@map("dishes")
+}
+
+// One menu slot: which dish a resident gets for a given date + meal. The slot
+// is unique — assigning again REPLACES the dish (validated on write and on
+// every read, so a restriction added later re-flags an existing menu).
+model MenuEntry {
+  id          String   @id @default(cuid())
+  orgId       String
+  residentId  String
+  dishId      String
+  date        DateTime @db.Date
+  mealType    MealType
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  dish     Dish     @relation(fields: [dishId], references: [id], onDelete: Restrict)
+
+  @@unique([residentId, date, mealType])
+  @@index([orgId, date])
+  @@map("menu_entries")
 }
 
 // ---------------------------------------------------------------------------

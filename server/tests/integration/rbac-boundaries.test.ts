@@ -179,6 +179,29 @@ describe('CARECYCLE — the 16-week cycle read surface', () => {
   })
 })
 
+describe('MENU — the kitchen cross-validator surface', () => {
+  it('chef reads the service list (with validation flags) and the catalog, but never writes', async () => {
+    const res = await inj(cookies.chef, 'GET', '/menu')
+    expect(res.statusCode).toBe(200)
+    const { entries } = res.json() as { entries: Array<{ validation: { status: string } }> }
+    expect(entries.length).toBeGreaterThanOrEqual(1)
+    expect(['OK', 'REVIEW', 'CONFLICT']).toContain(entries[0]!.validation.status)
+    expect(await status(cookies.chef, 'GET', '/dishes')).toBe(200)
+    expect(await status(cookies.chef, 'GET', `/residents/${miguelId}/restrictions`)).toBe(200)
+    expect(await status(cookies.chef, 'POST', `/residents/${miguelId}/menu`, { date: new Date().toISOString(), mealType: 'SNACK', dishCode: 'GELATINA_LIGHT' })).toBe(403)
+    expect(await status(cookies.chef, 'POST', `/residents/${miguelId}/restrictions`, { type: 'ALLERGY', code: 'NUTS' })).toBe(403)
+  })
+  it('family cannot read the menu, the catalog or restrictions', async () => {
+    expect(await status(cookies.family, 'GET', '/menu')).toBe(403)
+    expect(await status(cookies.family, 'GET', '/dishes')).toBe(403)
+    expect(await status(cookies.family, 'GET', `/residents/${elenaId}/restrictions`)).toBe(403)
+  })
+  it('a clinical reader (nurse) sees the menu but cannot design it', async () => {
+    expect(await status(cookies.enfermeria, 'GET', '/menu')).toBe(200)
+    expect(await status(cookies.enfermeria, 'POST', `/residents/${miguelId}/menu`, { date: new Date().toISOString(), mealType: 'SNACK', dishCode: 'GELATINA_LIGHT' })).toBe(403)
+  })
+})
+
 describe('OWNER — the only admin', () => {
   it('can provision users and read the audit log', async () => {
     expect(await status(cookies.owner, 'GET', '/users')).toBe(200)

@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 import {
   PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType, MealType,
   IncidentType, IncidentSeverity, IncidentStatus, AssessmentType, NoteArea,
-  CareCycleStatus, CareMilestoneType,
+  CareCycleStatus, CareMilestoneType, RestrictionType, DishTexture,
 } from '@prisma/client'
 import { hashPassword } from '../src/modules/auth/password.js'
 
@@ -431,6 +431,79 @@ async function main(): Promise<void> {
       })
     }
     console.log(`  ${cycles.length} care cycles (16-week Modelo Plenitud) + ${cycles.length * MILESTONES.length} milestones`)
+  }
+
+  // --- Smart kitchen (Module 7): dish catalog + restrictions + today's menu -
+  // The cross-validator's demo state: Miguel's dinner (flan, high sugar) hits
+  // his glucose-controlled diet -> RED conflict; Elena's lunch (pureed beef)
+  // trips her no-red-meat preference -> AMBER review; everything else green.
+  // Deliberately NOT wired into the alert engine (menu flags live in the menu
+  // UI), so the 2-alert demo baseline is untouched.
+  const existingDishes = await prisma.dish.count()
+  if (existingDishes === 0) {
+    const dishes: Array<{ code: string; nameEs: string; nameEn: string; texture: DishTexture; allergens: string[]; attributes?: object }> = [
+      { code: 'AVENA_FRUTA', nameEs: 'Avena con fruta', nameEn: 'Oatmeal with fruit', texture: DishTexture.SOFT, allergens: ['GLUTEN'] },
+      { code: 'HUEVOS_REVUELTOS', nameEs: 'Huevos revueltos', nameEn: 'Scrambled eggs', texture: DishTexture.SOFT, allergens: ['EGG'] },
+      { code: 'YOGUR_NUEZ', nameEs: 'Yogur con nuez y miel', nameEn: 'Yogurt with nuts & honey', texture: DishTexture.SOFT, allergens: ['DAIRY', 'NUTS'], attributes: { highSugar: true } },
+      { code: 'POLLO_VERDURAS', nameEs: 'Pollo con verduras al vapor', nameEn: 'Chicken with steamed vegetables', texture: DishTexture.NORMAL, allergens: [] },
+      { code: 'CREMA_CALABAZA', nameEs: 'Crema de calabaza', nameEn: 'Squash cream soup', texture: DishTexture.PUREED, allergens: ['DAIRY'] },
+      { code: 'PESCADO_VAPOR', nameEs: 'Pescado al vapor con puré', nameEn: 'Steamed fish with mash', texture: DishTexture.SOFT, allergens: ['FISH', 'DAIRY'] },
+      { code: 'RES_GUISADA', nameEs: 'Res guisada con papa', nameEn: 'Beef stew with potato', texture: DishTexture.NORMAL, allergens: [], attributes: { redMeat: true } },
+      { code: 'PURE_RES', nameEs: 'Puré de res con verdura', nameEn: 'Pureed beef with vegetables', texture: DishTexture.PUREED, allergens: [], attributes: { redMeat: true } },
+      { code: 'SOPA_LENTEJAS', nameEs: 'Sopa de lentejas', nameEn: 'Lentil soup', texture: DishTexture.SOFT, allergens: [] },
+      { code: 'FLAN_CASERO', nameEs: 'Flan casero', nameEn: 'Homemade flan', texture: DishTexture.SOFT, allergens: ['DAIRY', 'EGG'], attributes: { highSugar: true } },
+      { code: 'GELATINA_LIGHT', nameEs: 'Gelatina sin azúcar', nameEn: 'Sugar-free gelatin', texture: DishTexture.SOFT, allergens: [] },
+    ]
+    await prisma.dish.createMany({ data: dishes.map((d) => ({ orgId: org.id, ...d, attributes: d.attributes ?? {} })) })
+    console.log(`  ${dishes.length} dishes (institutional catalog)`)
+  }
+
+  const existingRestrictions = await prisma.dietaryRestriction.count()
+  if (existingRestrictions === 0) {
+    const nutriId = users.get(Role.NUTRITIONIST)!
+    await prisma.dietaryRestriction.createMany({
+      data: [
+        // Elena — dysphagia grade 1 (soft texture) + avoids red meat.
+        { orgId: org.id, residentId: createdResidents[0]!, type: RestrictionType.TEXTURE, code: 'SOFT_TEXTURE', note: 'Disfagia grado 1', createdById: nutriId },
+        { orgId: org.id, residentId: createdResidents[0]!, type: RestrictionType.PREFERENCE, code: 'NO_RED_MEAT', note: 'Prefiere evitar carne roja', createdById: nutriId },
+        // Rosa — nut allergy (zero tolerance) + lactose intolerance.
+        { orgId: org.id, residentId: createdResidents[1]!, type: RestrictionType.ALLERGY, code: 'NUTS', note: 'Reacción alérgica documentada', createdById: nutriId },
+        { orgId: org.id, residentId: createdResidents[1]!, type: RestrictionType.INTOLERANCE, code: 'DAIRY', note: 'Intolerancia a la lactosa', createdById: nutriId },
+        // Miguel — glucose-controlled diet (diabetes + metformin).
+        { orgId: org.id, residentId: createdResidents[2]!, type: RestrictionType.MEDICAL, code: 'SUGAR_CONTROLLED', note: 'DM2 en tratamiento con metformina', createdById: nutriId },
+      ],
+    })
+    console.log('  5 dietary restrictions')
+  }
+
+  const existingMenu = await prisma.menuEntry.count()
+  if (existingMenu === 0) {
+    const nutriId = users.get(Role.NUTRITIONIST)!
+    const today = new Date()
+    const day = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()))
+    const dishByCode = new Map((await prisma.dish.findMany({ where: { orgId: org.id }, select: { id: true, code: true } })).map((d) => [d.code, d.id]))
+    const slot = (residentIdx: number, mealType: MealType, code: string) => ({
+      orgId: org.id,
+      residentId: createdResidents[residentIdx]!,
+      dishId: dishByCode.get(code)!,
+      date: day,
+      mealType,
+      createdById: nutriId,
+    })
+    await prisma.menuEntry.createMany({
+      data: [
+        slot(0, MealType.BREAKFAST, 'AVENA_FRUTA'),
+        slot(0, MealType.LUNCH, 'PURE_RES'), //        AMBER — no-red-meat preference
+        slot(0, MealType.DINNER, 'PESCADO_VAPOR'),
+        slot(1, MealType.BREAKFAST, 'HUEVOS_REVUELTOS'),
+        slot(1, MealType.LUNCH, 'POLLO_VERDURAS'),
+        slot(1, MealType.DINNER, 'SOPA_LENTEJAS'),
+        slot(2, MealType.BREAKFAST, 'AVENA_FRUTA'),
+        slot(2, MealType.LUNCH, 'RES_GUISADA'),
+        slot(2, MealType.DINNER, 'FLAN_CASERO'), //    RED — high sugar vs glucose control
+      ],
+    })
+    console.log("  9 menu entries (today's matrix: 7 green, 1 amber, 1 red)")
   }
 
   // --- Family access: Jane sees ONLY Elena ---------------------------------
