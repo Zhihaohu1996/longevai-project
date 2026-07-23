@@ -361,7 +361,7 @@ export default function PsychologistDashboard() {
     /* Live layer (same gating convention as the other migrated dashboards):
        real assessment charts + the bell showing real coordination alerts. */
     const useLive = flags.api.alerts && !flags.demoMode
-    const alertNotifs = useAlertNotifications()
+    const alertNotifs = useAlertNotifications(useLive)
 
     return (
         <DashboardShell

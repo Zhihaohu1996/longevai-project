@@ -12,6 +12,9 @@ import {
     CalendarDays, UserCircle, Pencil, GraduationCap, Briefcase, Building2, Globe, Phone, Mail, Save, Users2, Bell
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { flags } from '../lib/config'
+import ResidentDataPanel from '../components/ResidentDataPanel'
+import { useAlertNotifications } from '../data/notifications'
 
 /* ================================================================
    PER-RESIDENT DATA
@@ -275,6 +278,8 @@ export default function FamilyDoctorDashboard() {
     }
 
     const notifications = FD_ALERTS.map(a => ({ ...a, area: t(a.area), message: t(a.message), time: t(a.time) }))
+    const useLive = flags.api.alerts && !flags.demoMode
+    const alertNotifs = useAlertNotifications(useLive)
 
     return (
         <DashboardShell
@@ -284,7 +289,7 @@ export default function FamilyDoctorDashboard() {
             badges={[]}
             activeSection={activeSection}
             onSectionChange={setActiveSection}
-            notifications={notifications}
+            notifications={useLive ? alertNotifs : notifications}
         >
             {/* Date Bar + Profile */}
             <div className="flex items-center justify-between mb-4 px-1">
@@ -336,6 +341,7 @@ export default function FamilyDoctorDashboard() {
             </div>
 
             {/* ── SECTION: VITAL SIGNS ── */}
+            {useLive && activeSection === 'vitals' && <ResidentDataPanel show="vitals" />}
             {activeSection === 'vitals' && (
                 <div className="space-y-6">
                     {/* Latest readings */}
@@ -399,6 +405,7 @@ export default function FamilyDoctorDashboard() {
             )}
 
             {/* ── SECTION: MEDICATION LOG ── */}
+            {useLive && activeSection === 'medications' && <ResidentDataPanel show="medications" />}
             {activeSection === 'medications' && (
                 <SectionCard title={t({ es: 'Registro de Cambios de Medicación', en: 'Medication Change Log' })} icon={Pill} subtitle={selectedResident.name + ' -- ' + data.medications.length + ' ' + t({ es: 'entradas', en: 'entries' })}>
                     <div className="space-y-2">
@@ -438,6 +445,8 @@ export default function FamilyDoctorDashboard() {
             )}
 
             {/* ── SECTION: INCIDENTS ── */}
+            {useLive && activeSection === 'incidents' && <ResidentDataPanel show="incidents" />}
+            {useLive && activeSection === 'incidents' && <ResidentDataPanel show="alerts" />}
             {activeSection === 'incidents' && (
                 <SectionCard title={t({ es: 'Línea de Tiempo de Incidentes Clínicos', en: 'Clinical Incident Timeline' })} icon={AlertTriangle} subtitle={selectedResident.name + ' -- ' + data.incidents.length + ' ' + t({ es: 'registrados', en: 'recorded' })}>
                     {data.incidents.length === 0 ? (

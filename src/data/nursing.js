@@ -11,11 +11,13 @@ const EMPTY_OBJ = {}
 const STATUS_BY_RISK = { GREEN: 'stable', YELLOW: 'attention', RED: 'critical' }
 
 function ageFrom(birthDate) {
+  // birthDate is a date-only column serialized as UTC midnight — read it with
+  // UTC getters or the age flips a day early in UTC-negative timezones.
   const b = new Date(birthDate)
   const now = new Date()
-  let age = now.getFullYear() - b.getFullYear()
-  const m = now.getMonth() - b.getMonth()
-  if (m < 0 || (m === 0 && now.getDate() < b.getDate())) age -= 1
+  let age = now.getFullYear() - b.getUTCFullYear()
+  const m = now.getMonth() - b.getUTCMonth()
+  if (m < 0 || (m === 0 && now.getDate() < b.getUTCDate())) age -= 1
   return age
 }
 
@@ -67,6 +69,37 @@ export function useLatestVitals(residentId) {
   })
   return {
     latest: q.data ?? EMPTY_OBJ,
+    isLoading: q.isLoading,
+    isError: q.isError,
+  }
+}
+
+// The types the trend panels chart. Fetched one request per type so the
+// newest-N window never mixes types — a single shared window silently
+// shrinks below 30 days once real recording accumulates.
+const SERIES_TYPES = ['BP_SYSTOLIC', 'BP_DIASTOLIC', 'GLUCOSE', 'SPO2', 'HEART_RATE']
+
+/** Full vitals history for one resident, grouped chronologically per type —
+ *  the series behind trend charts (BP, glucose). Grouping happens in queryFn
+ *  so the cached object identity is stable across renders. */
+export function useVitalSeries(residentId) {
+  const q = useQuery({
+    queryKey: ['vitals-series', residentId],
+    enabled: !!residentId,
+    queryFn: async () => {
+      const pages = await Promise.all(
+        SERIES_TYPES.map((type) => api.get(`/residents/${residentId}/vitals?type=${type}&take=90`)),
+      )
+      const byType = {}
+      SERIES_TYPES.forEach((type, i) => {
+        // API returns newest-first; charts want chronological.
+        byType[type] = pages[i].data.slice().reverse()
+      })
+      return byType
+    },
+  })
+  return {
+    byType: q.data ?? EMPTY_OBJ,
     isLoading: q.isLoading,
     isError: q.isError,
   }

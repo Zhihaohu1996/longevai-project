@@ -13,9 +13,10 @@ const AREA_LABEL = {
 /** Live coordination alerts mapped to the DashboardShell notification shape, so
  *  the bell shows the SAME real conflicts as the panels — a critical alert a
  *  nurse triggers notifies the doctor here, no refresh needed (alerts poll). */
-export function useAlertNotifications() {
+export function useAlertNotifications(enabled = true) {
   const { t, lang } = useLanguage()
-  const { alerts } = useAlerts()
+  // enabled=false (mock-mode dashboards) must not poll the API at all.
+  const { alerts } = useAlerts({ enabled })
   const loc = lang === 'es' ? 'es-MX' : 'en-US'
 
   return alerts.map((a) => ({

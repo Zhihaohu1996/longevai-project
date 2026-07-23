@@ -159,7 +159,7 @@ export default function GerontologistDashboard() {
   const { t, lang } = useLanguage()
   const { overview } = useOverview()
   const useLive = flags.api.alerts && !flags.demoMode
-  const alertNotifs = useAlertNotifications()
+  const alertNotifs = useAlertNotifications(useLive)
     const dateLocale = lang === 'es' ? 'es-MX' : 'en-US'
     const [activeSection, setActiveSection] = useState('residents')
     const [briefingNotes, setBriefingNotes] = useState(() => loadBriefingDraft())

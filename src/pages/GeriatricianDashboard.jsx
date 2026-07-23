@@ -269,7 +269,7 @@ export default function GeriatricianDashboard() {
     const highRisks = data.risks.filter(r => r.level === 'high').length
     const overdueSpecialists = data.specialists.filter(s => s.status === 'overdue').length
     const quadrantData = data.quadrant.map(q => ({ ...q, dimension: t(q.dimension) }))
-    const alertNotifs = useAlertNotifications()
+    const alertNotifs = useAlertNotifications(flags.api.alerts && !flags.demoMode)
     const notifications = (flags.api.alerts && !flags.demoMode)
         ? alertNotifs
         : GERI_ALERTS.map(a => ({ ...a, area: t(a.area), message: t(a.message), time: t(a.time) }))

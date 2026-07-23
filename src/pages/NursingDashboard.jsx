@@ -622,7 +622,7 @@ export default function NursingDashboard() {
     const showAlerts = flags.api.alerts && !flags.demoMode
     const liveResidentIds = useLiveResidents ? liveResidents.map(r => r.id) : []
     // Bell shows the real coordination alerts (same source as the panels).
-    const alertNotifs = useAlertNotifications()
+    const alertNotifs = useAlertNotifications(showAlerts)
 
     /* Live incidents (Week 2 F2). Real safety events reported/reviewed across the
        care team; falls back to the frozen sample when the API is off. */
