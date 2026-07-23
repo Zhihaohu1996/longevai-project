@@ -30,6 +30,8 @@ const TABLES = [
   'incidents',
   'assessments',
   'notes',
+  'care_milestones',
+  'care_cycles',
   'medications',
   'meal_adherence',
   'consents',

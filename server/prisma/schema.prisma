@@ -159,6 +159,23 @@ enum AssessmentType {
   BMI // Body Mass Index
 }
 
+// Lifecycle of a resident's 16-week integral care cycle ("Modelo Plenitud").
+enum CareCycleStatus {
+  ACTIVE // currently running
+  COMPLETED // reached week 16, closed out
+  DISCHARGED // ended early (resident left / escalated)
+}
+
+// The fixed milestone catalog of the 16-week cycle. Bilingual labels are
+// composed in the app layer from these codes (schema stores codes, not text).
+enum CareMilestoneType {
+  INTAKE // week 1 — baseline assessment (Barthel + GDS)
+  WEEK4_REVIEW // week 4 — early clinical review
+  MIDPOINT // week 8 — mid-cycle re-evaluation + 4-quadrant report
+  WEEK12_REASSESS // week 12 — neuropsych reassessment
+  FINAL // week 16 — final integral report + ROI + renew/discharge decision
+}
+
 // ---------------------------------------------------------------------------
 // Tenancy & identity
 // ---------------------------------------------------------------------------
@@ -279,6 +296,7 @@ model Resident {
   incidents     Incident[]
   assessments   Assessment[]
   teamNotes     Note[]
+  careCycles    CareCycle[]
 
   @@index([orgId, riskLevel])
   @@index([orgId, isSynthetic])
@@ -482,6 +500,58 @@ model Note {
   @@index([residentId, createdAt])
   @@index([orgId, area])
   @@map("notes")
+}
+
+// ---------------------------------------------------------------------------
+// Care cycle (16-week "Modelo Plenitud")
+// ---------------------------------------------------------------------------
+
+// One 16-week integral care cycle for a resident. currentWeek, progressPercent
+// and the phase are DERIVED from startDate in the app layer — never stored, so
+// they can never drift. Renewals create a new row with cycleNumber + 1.
+model CareCycle {
+  id          String          @id @default(cuid())
+  orgId       String
+  residentId  String
+  cycleNumber Int             @default(1)
+  startDate   DateTime        @db.Date
+  lengthWeeks Int             @default(16)
+  status      CareCycleStatus @default(ACTIVE)
+  // DB-enforced "one ACTIVE cycle per resident": set to residentId while
+  // ACTIVE, null otherwise (MySQL allows many NULLs in a unique index). Closes
+  // the check-then-create race the same way Alert.openKey does for dedup.
+  activeKey   String?         @db.VarChar(40)
+  createdById String?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  resident   Resident        @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  milestones CareMilestone[]
+
+  @@unique([activeKey])
+  @@unique([residentId, cycleNumber])
+  @@index([orgId, status])
+  @@index([residentId])
+  @@map("care_cycles")
+}
+
+// A checkpoint within a cycle. `type` is the catalog code (bilingual labels
+// composed in the app layer); done/current/upcoming status is DERIVED from the
+// cycle's current week, so the timeline advances on its own over real time.
+model CareMilestone {
+  id          String            @id @default(cuid())
+  orgId       String
+  cycleId     String
+  residentId  String
+  week        Int
+  type        CareMilestoneType
+  completedAt DateTime?
+  createdAt   DateTime          @default(now())
+
+  cycle CareCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+
+  @@index([cycleId, week])
+  @@map("care_milestones")
 }
 
 // ---------------------------------------------------------------------------

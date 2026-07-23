@@ -44,6 +44,11 @@ export const PERMISSIONS = [
   'note:read',
   'note:write',
 
+  // The 16-week "Modelo Plenitud" care cycle: read the current week/phase/
+  // milestones; write = start/renew a cycle and complete milestones.
+  'carecycle:read',
+  'carecycle:write',
+
   // Staff-only surfaces. FAMILY/RESIDENT hold resident:read for their OWN
   // record, but must never reach the clinical report or the org-grounded
   // copilot — those reveal raw alerts/vitals/meds the family-safe wellness
@@ -73,21 +78,21 @@ export const RESIDENT_SCOPED_ROLES: ReadonlySet<Role> = new Set([Role.FAMILY, Ro
 // Alerts are the cross-role backbone: every clinical reader sees them, so a
 // conflict raised in one discipline surfaces on the others' panels. Meal-intake
 // reads travel with the clinical context too (low intake drives conflicts).
-const CLINICAL_READER: Permission[] = ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'medication:read', 'incident:read', 'assessment:read', 'note:read', 'report:read', 'copilot:ask', 'consent:read']
+const CLINICAL_READER: Permission[] = ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'medication:read', 'incident:read', 'assessment:read', 'note:read', 'carecycle:read', 'report:read', 'copilot:ask', 'consent:read']
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // Bootstrap/admin. The only role that may create staff accounts.
   [Role.OWNER]: [...PERMISSIONS],
 
   // Reads org-wide aggregates + cross-role alerts. Deliberately read-only.
-  [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'medication:read', 'incident:read', 'assessment:read', 'note:read', 'report:read', 'copilot:ask', 'consent:read', 'finance:read', 'audit:read'],
+  [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'medication:read', 'incident:read', 'assessment:read', 'note:read', 'carecycle:read', 'report:read', 'copilot:ask', 'consent:read', 'finance:read', 'audit:read'],
 
   // Coordinates the whole care team — owns admissions, so captures consent and
   // may adjust the medication plan. Every clinical role may add team notes.
-  [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write', 'consent:write', 'medication:write', 'note:write'],
+  [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write', 'consent:write', 'medication:write', 'note:write', 'carecycle:write'],
 
-  // Deepest clinical authority — prescribes.
-  [Role.GERIATRICIAN]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write', 'medication:write', 'note:write'],
+  // Deepest clinical authority — prescribes; produces the 16-week cycle report.
+  [Role.GERIATRICIAN]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write', 'medication:write', 'note:write', 'carecycle:write'],
 
   [Role.FAMILY_DOCTOR]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write', 'medication:write', 'note:write'],
 

@@ -152,6 +152,33 @@ describe('GERIATRICIAN — clinical authority, not an admin', () => {
   })
 })
 
+describe('CARECYCLE — the 16-week cycle read surface', () => {
+  it('a clinical role reads the derived cycle for a resident', async () => {
+    const res = await inj(cookies.geriatra, 'GET', `/residents/${miguelId}/carecycle`)
+    expect(res.statusCode).toBe(200)
+    const { cycle } = res.json() as { cycle: null | { currentWeek: number; lengthWeeks: number; phase: { key: string }; milestones: unknown[] } }
+    expect(cycle).not.toBeNull()
+    expect(cycle!.lengthWeeks).toBe(16)
+    expect(cycle!.currentWeek).toBeGreaterThanOrEqual(1)
+    expect(cycle!.currentWeek).toBeLessThanOrEqual(16)
+    expect(cycle!.milestones.length).toBe(5)
+    expect(typeof cycle!.phase.key).toBe('string')
+  })
+  it('lists active cycles for the org', async () => {
+    const res = await inj(cookies.geriatra, 'GET', '/carecycles')
+    expect(res.statusCode).toBe(200)
+    expect(((res.json() as { data: unknown[] }).data).length).toBeGreaterThanOrEqual(1)
+  })
+  it('is blocked for the kitchen (chef) and family', async () => {
+    expect(await status(cookies.chef, 'GET', `/residents/${miguelId}/carecycle`)).toBe(403)
+    expect(await status(cookies.chef, 'GET', '/carecycles')).toBe(403)
+    expect(await status(cookies.family, 'GET', `/residents/${elenaId}/carecycle`)).toBe(403)
+  })
+  it('a read-only clinical role cannot start a cycle (carecycle:write required)', async () => {
+    expect(await status(cookies.enfermeria, 'POST', `/residents/${miguelId}/carecycle`, {})).toBe(403)
+  })
+})
+
 describe('OWNER — the only admin', () => {
   it('can provision users and read the audit log', async () => {
     expect(await status(cookies.owner, 'GET', '/users')).toBe(200)

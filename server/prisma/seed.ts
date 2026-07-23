@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import {
   PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType, MealType,
   IncidentType, IncidentSeverity, IncidentStatus, AssessmentType, NoteArea,
+  CareCycleStatus, CareMilestoneType,
 } from '@prisma/client'
 import { hashPassword } from '../src/modules/auth/password.js'
 
@@ -137,11 +138,19 @@ async function main(): Promise<void> {
       recordedById: string
     }> = []
 
+    // Cap the newest regular reading at 1h ago, so the day=0 point is never in
+    // the FUTURE (its 08:00 UTC slot hasn't happened yet when the seed runs
+    // before 08:00 UTC) and always sits BEFORE the demo hypoglycemia point
+    // below — otherwise a normal 08:00 reading would mask Elena's WARNING and
+    // the demo baseline would silently drop from 2 open alerts to 1.
+    const nowMs = Date.now()
+    const newestRegularMs = nowMs - 60 * 60 * 1000
     for (const residentId of createdResidents) {
       for (let day = 30; day >= 0; day--) {
-        const at = new Date()
-        at.setUTCDate(at.getUTCDate() - day)
-        at.setUTCHours(8, 0, 0, 0)
+        const slot = new Date()
+        slot.setUTCDate(slot.getUTCDate() - day)
+        slot.setUTCHours(8, 0, 0, 0)
+        const at = new Date(Math.min(slot.getTime(), newestRegularMs))
 
         // Deterministic pseudo-variation (no Math.random: a reproducible seed
         // means a wipe+reseed produces identical charts, which makes the
@@ -163,9 +172,10 @@ async function main(): Promise<void> {
     // so the conflict engine flags a SECOND resident — a WARNING, distinct from
     // Miguel's CRITICAL — making the "needs attention" view feel alive.
     const elenaId = createdResidents[0]!
-    // Two hours ago: always "recent", never a future timestamp (fixing the
-    // old setUTCHours(12) which produced a future reading before noon UTC).
-    const recent = new Date(Date.now() - 2 * 3_600_000)
+    // 30 min ago: strictly newer than every regular reading (capped at 1h ago
+    // above) yet never in the future, so this is ALWAYS Elena's latest glucose
+    // regardless of the time of day the seed runs.
+    const recent = new Date(nowMs - 30 * 60 * 1000)
     await prisma.vitalSign.create({
       data: { orgId: org.id, residentId: elenaId, type: VitalType.GLUCOSE, value: 62, unit: 'mg/dL', measuredAt: recent, recordedById: nurseId },
     })
@@ -370,6 +380,62 @@ async function main(): Promise<void> {
       ],
     })
     console.log('  4 team notes')
+  }
+
+  // --- Care cycles (16-week "Modelo Plenitud") -----------------------------
+  // startDate is anchored so the DERIVED current week lands where we want,
+  // giving a spread across the cycle: Rosa sits exactly on the Week-8 midpoint,
+  // Elena mid-reorientation, Miguel near closure. Deterministic (no random),
+  // so wipe+reseed reproduces the same week each run.
+  const existingCycles = await prisma.careCycle.count()
+  if (existingCycles === 0) {
+    const startOfToday = new Date()
+    startOfToday.setUTCHours(0, 0, 0, 0)
+    const startForWeek = (week: number) =>
+      new Date(startOfToday.getTime() - (week - 1) * 7 * 24 * 60 * 60 * 1000)
+    // The standard milestone catalog, in week order (mirrors the app service).
+    const MILESTONES: { type: CareMilestoneType; week: number }[] = [
+      { type: CareMilestoneType.INTAKE, week: 1 },
+      { type: CareMilestoneType.WEEK4_REVIEW, week: 4 },
+      { type: CareMilestoneType.MIDPOINT, week: 8 },
+      { type: CareMilestoneType.WEEK12_REASSESS, week: 12 },
+      { type: CareMilestoneType.FINAL, week: 16 },
+    ]
+    const cycles = [
+      { residentId: createdResidents[0]!, week: 12 }, // Elena — reorientation
+      { residentId: createdResidents[1]!, week: 8 }, //  Rosa  — on the midpoint
+      { residentId: createdResidents[2]!, week: 15 }, // Miguel — near closure
+    ]
+    const geriatraId = users.get(Role.GERIATRICIAN)!
+    const DAY_MS = 24 * 60 * 60 * 1000
+    for (const c of cycles) {
+      const start = startForWeek(c.week)
+      await prisma.careCycle.create({
+        data: {
+          orgId: org.id,
+          residentId: c.residentId,
+          cycleNumber: 1,
+          startDate: start,
+          lengthWeeks: 16,
+          status: CareCycleStatus.ACTIVE,
+          activeKey: c.residentId, // one ACTIVE cycle per resident (DB-enforced)
+          createdById: geriatraId,
+          milestones: {
+            // Milestones the cycle has already passed were performed on
+            // schedule → stamp completedAt (that week's date) so they read as
+            // 'done'; the current/future ones stay open (current/upcoming).
+            create: MILESTONES.map((m) => ({
+              orgId: org.id,
+              residentId: c.residentId,
+              week: m.week,
+              type: m.type,
+              completedAt: m.week < c.week ? new Date(start.getTime() + (m.week - 1) * 7 * DAY_MS + 10 * 3_600_000) : null,
+            })),
+          },
+        },
+      })
+    }
+    console.log(`  ${cycles.length} care cycles (16-week Modelo Plenitud) + ${cycles.length * MILESTONES.length} milestones`)
   }
 
   // --- Family access: Jane sees ONLY Elena ---------------------------------
