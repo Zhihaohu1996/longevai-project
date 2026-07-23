@@ -14,6 +14,9 @@ import {
     Building2, Globe, Pencil, Save
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { flags } from '../lib/config'
+import AssessmentPanel from '../components/AssessmentPanel'
+import { useAlertNotifications } from '../data/notifications'
 
 /* ================================================================
    PER-RESIDENT DATA
@@ -268,6 +271,8 @@ export default function PhysiotherapistDashboard() {
 
     // Resolve alert text to strings before passing to DashboardShell (it renders these raw)
     const translatedAlerts = PHYSIO_ALERTS.map(a => ({ ...a, area: t(a.area), message: t(a.message), time: t(a.time) }))
+    const useLive = flags.api.alerts && !flags.demoMode
+    const alertNotifs = useAlertNotifications(useLive)
 
     return (
         <DashboardShell
@@ -277,7 +282,7 @@ export default function PhysiotherapistDashboard() {
             badges={[]}
             activeSection={activeSection}
             onSectionChange={setActiveSection}
-            notifications={translatedAlerts}
+            notifications={useLive ? alertNotifs : translatedAlerts}
         >
             {/* Date Bar + Profile Button */}
             <div className="flex items-center justify-between mb-4 px-1">
@@ -329,6 +334,12 @@ export default function PhysiotherapistDashboard() {
             {/* ── SECTION: MOBILITY SCORES ── */}
             {activeSection === 'scores' && (
                 <div className="space-y-6">
+                    {useLive && (
+                        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+                            <AssessmentPanel show="barthel" />
+                            <AssessmentPanel show="tug" />
+                        </div>
+                    )}
                     <SectionCard title={t({ es: 'Línea de Tiempo de Puntuaciones de Movilidad', en: 'Mobility Score Timeline' })} icon={TrendingUp} subtitle={selectedResident.name + ' -- ' + data.mobilityScores.length + ' ' + t({ es: 'evaluaciones', en: 'assessments' })}>
                         <div className="h-64">
                             <ResponsiveContainer width="100%" height="100%">

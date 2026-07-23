@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { TrendingDown, Flower2, Loader2, Database } from 'lucide-react'
+import { TrendingDown, Flower2, Activity, Timer, Loader2, Database } from 'lucide-react'
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine,
   RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer,
@@ -15,25 +15,68 @@ const DOMAIN_LABELS = {
   environment: { es: 'Entorno', en: 'Environment' },
 }
 
+// Line-chart scales. `cutoff` draws the amber clinical-threshold reference.
+const LINE_SCALES = {
+  gds: {
+    type: 'GDS',
+    icon: TrendingDown,
+    domain: [0, 15],
+    cutoff: 5,
+    cutoffLabel: { es: 'Corte clínico (5)', en: 'Clinical cutoff (5)' },
+    title: { es: 'Trayectoria GDS — datos reales', en: 'GDS trajectory — live data' },
+    empty: { es: 'Sin evaluaciones GDS registradas.', en: 'No GDS assessments recorded.' },
+    seriesName: 'GDS',
+  },
+  barthel: {
+    type: 'BARTHEL',
+    icon: Activity,
+    domain: [0, 100],
+    cutoff: 60,
+    cutoffLabel: { es: 'Dependencia severa (<60)', en: 'Severe dependency (<60)' },
+    title: { es: 'Índice de Barthel — datos reales', en: 'Barthel Index — live data' },
+    empty: { es: 'Sin evaluaciones Barthel registradas.', en: 'No Barthel assessments recorded.' },
+    seriesName: 'Barthel',
+  },
+  tug: {
+    type: 'TUG',
+    icon: Timer,
+    domain: [0, 30],
+    cutoff: 20,
+    cutoffLabel: { es: 'Riesgo de caída (≥20 s)', en: 'Fall risk (≥20 s)' },
+    title: { es: 'TUG (levántate y anda) — datos reales', en: 'TUG (timed up & go) — live data' },
+    empty: { es: 'Sin pruebas TUG registradas.', en: 'No TUG tests recorded.' },
+    seriesName: 'TUG (s)',
+  },
+}
+
 /**
  * REAL assessment charts — the same DB series the copilot and the report read
  * (never the per-dashboard mock arrays). `show` picks the slice:
- *   'gds'    -> GDS trajectory line (0-15, clinical cutoff at 5)
- *   'whoqol' -> latest WHOQOL domain radar (0-100)
+ *   'gds' | 'barthel' | 'tug' -> trajectory line with its clinical cutoff
+ *   'whoqol'                  -> latest WHOQOL domain radar (0-100)
  */
 export default function AssessmentPanel({ show = 'gds' }) {
   const { t, lang } = useLanguage()
-  const { residents } = useResidents()
+  const { residents, isLoading: residentsLoading } = useResidents()
   const [selected, setSelected] = useState('')
   // Derived default: first real resident until the user picks one (no effect
   // needed — avoids a setState-in-effect cascade).
   const residentId = selected || residents[0]?.id || null
 
-  const { assessments: gds, isLoading: gdsLoading } = useResidentAssessments(show === 'gds' ? residentId : null, 'GDS')
-  const { assessments: whoqol, isLoading: whoLoading } = useResidentAssessments(show === 'whoqol' ? residentId : null, 'WHOQOL')
+  const scale = LINE_SCALES[show] ?? null
+  const { assessments: series, isLoading: seriesLoading, isError: seriesError } = useResidentAssessments(scale ? residentId : null, scale?.type)
+  const { assessments: whoqol, isLoading: whoLoading, isError: whoError } = useResidentAssessments(show === 'whoqol' ? residentId : null, 'WHOQOL')
+  // Disabled queries (roster loading → residentId null) report isLoading=false;
+  // gate on the roster too or the panel flashes the empty state on mount.
+  const booting = residentsLoading || !residentId
+  const loadFailed = (
+    <p className="h-24 flex items-center justify-center text-xs font-semibold text-red-600">
+      {t({ es: 'No se pudieron cargar los datos reales. Reintente más tarde.', en: 'Could not load live data. Retry later.' })}
+    </p>
+  )
 
   const loc = lang === 'es' ? 'es-MX' : 'en-US'
-  const gdsData = gds.map((a) => ({
+  const lineData = series.map((a) => ({
     date: new Date(a.assessedAt).toLocaleDateString(loc, { month: 'short', day: 'numeric' }),
     score: a.score,
   }))
@@ -45,9 +88,9 @@ export default function AssessmentPanel({ show = 'gds' }) {
       }))
     : []
 
-  const Icon = show === 'gds' ? TrendingDown : Flower2
-  const title = show === 'gds'
-    ? t({ es: 'Trayectoria GDS — datos reales', en: 'GDS trajectory — live data' })
+  const Icon = scale?.icon ?? Flower2
+  const title = scale
+    ? t(scale.title)
     : t({ es: 'WHOQOL por dominio — datos reales', en: 'WHOQOL by domain — live data' })
 
   return (
@@ -76,23 +119,23 @@ export default function AssessmentPanel({ show = 'gds' }) {
         </select>
       </div>
 
-      {show === 'gds' && (
-        gdsLoading ? (
+      {scale && (
+        booting || seriesLoading ? (
           <div className="h-48 flex items-center justify-center text-brand-muted"><Loader2 className="w-5 h-5 animate-spin" /></div>
-        ) : gdsData.length === 0 ? (
-          <p className="h-24 flex items-center justify-center text-xs text-brand-muted">{t({ es: 'Sin evaluaciones GDS registradas.', en: 'No GDS assessments recorded.' })}</p>
+        ) : seriesError ? loadFailed : lineData.length === 0 ? (
+          <p className="h-24 flex items-center justify-center text-xs text-brand-muted">{t(scale.empty)}</p>
         ) : (
           <div className="h-56">
             <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={gdsData} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
+              <LineChart data={lineData} margin={{ top: 8, right: 12, left: -18, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
                 <XAxis dataKey="date" tick={{ fontSize: 10 }} stroke="#94a3b8" />
-                <YAxis domain={[0, 15]} tick={{ fontSize: 10 }} stroke="#94a3b8" />
+                <YAxis domain={scale.domain} tick={{ fontSize: 10 }} stroke="#94a3b8" />
                 <Tooltip />
-                <ReferenceLine y={5} stroke="#f59e0b" strokeDasharray="4 4"
-                  label={{ value: t({ es: 'Corte clínico (5)', en: 'Clinical cutoff (5)' }), fontSize: 9, fill: '#b45309', position: 'insideTopRight' }} />
+                <ReferenceLine y={scale.cutoff} stroke="#f59e0b" strokeDasharray="4 4"
+                  label={{ value: t(scale.cutoffLabel), fontSize: 9, fill: '#b45309', position: 'insideTopRight' }} />
                 <Line type="monotone" dataKey="score" stroke="#8B3FD9" strokeWidth={2}
-                  dot={{ r: 3, fill: '#8B3FD9' }} name="GDS" />
+                  dot={{ r: 3, fill: '#8B3FD9' }} name={scale.seriesName} />
               </LineChart>
             </ResponsiveContainer>
           </div>
@@ -100,9 +143,9 @@ export default function AssessmentPanel({ show = 'gds' }) {
       )}
 
       {show === 'whoqol' && (
-        whoLoading ? (
+        booting || whoLoading ? (
           <div className="h-48 flex items-center justify-center text-brand-muted"><Loader2 className="w-5 h-5 animate-spin" /></div>
-        ) : radarData.length === 0 ? (
+        ) : whoError ? loadFailed : radarData.length === 0 ? (
           <p className="h-24 flex items-center justify-center text-xs text-brand-muted">{t({ es: 'Sin evaluación WHOQOL registrada.', en: 'No WHOQOL assessment recorded.' })}</p>
         ) : (
           <div>

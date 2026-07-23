@@ -278,7 +278,9 @@ async function main(): Promise<void> {
       const d = new Date()
       d.setUTCDate(d.getUTCDate() - n * 7)
       d.setUTCHours(10, 0, 0, 0)
-      return d
+      // A seed run before 10:00 UTC would stamp week-0 rows in the future —
+      // a timestamp the assessments API itself rejects. Clamp to just-now.
+      return d.getTime() > Date.now() ? new Date(Date.now() - 5 * 60 * 1000) : d
     }
     const elena = createdResidents[0]!
     const rosa = createdResidents[1]!
@@ -314,12 +316,33 @@ async function main(): Promise<void> {
       rows.push({ orgId: org.id, residentId: q.id, type: AssessmentType.WHOQOL, score: overall, detail: q.d, assessedAt: weeksAgo(1), assessedById: psychId })
     }
 
-    // Barthel (0..100 ADL independence) + TUG (seconds, higher = worse mobility).
-    const barthel: Record<string, number> = { [elena]: 85, [rosa]: 70, [miguel]: 55 }
-    const tug: Record<string, number> = { [elena]: 12, [rosa]: 16, [miguel]: 22 }
-    for (const id of createdResidents) {
-      rows.push({ orgId: org.id, residentId: id, type: AssessmentType.BARTHEL, score: barthel[id]!, assessedAt: weeksAgo(1), assessedById: geriatraId })
-      rows.push({ orgId: org.id, residentId: id, type: AssessmentType.TUG, score: tug[id]!, assessedAt: weeksAgo(1), assessedById: physioId })
+    // Barthel (0..100 ADL independence, higher = better) and TUG (seconds,
+    // lower = better): 8 weekly points each, gently improving under therapy.
+    // END VALUES match the previous single-point seed (85/70/55 and 12/16/22)
+    // so every latest-per-type consumer (wellness, report, copilot) is stable.
+    const barthelTracks = [
+      { id: elena, start: 78, end: 85 },
+      { id: rosa, start: 62, end: 70 },
+      { id: miguel, start: 48, end: 55 },
+    ]
+    const tugTracks = [
+      { id: elena, start: 15, end: 12 },
+      { id: rosa, start: 19, end: 16 },
+      { id: miguel, start: 26, end: 22 },
+    ]
+    for (const trk of barthelTracks) {
+      for (let w = 7; w >= 0; w--) {
+        const progress = (7 - w) / 7
+        const score = Math.round(trk.start + (trk.end - trk.start) * progress)
+        rows.push({ orgId: org.id, residentId: trk.id, type: AssessmentType.BARTHEL, score, assessedAt: weeksAgo(w), assessedById: geriatraId })
+      }
+    }
+    for (const trk of tugTracks) {
+      for (let w = 7; w >= 0; w--) {
+        const progress = (7 - w) / 7
+        const score = Math.round(trk.start + (trk.end - trk.start) * progress)
+        rows.push({ orgId: org.id, residentId: trk.id, type: AssessmentType.TUG, score, assessedAt: weeksAgo(w), assessedById: physioId })
+      }
     }
 
     await prisma.assessment.createMany({ data: rows })
