@@ -1,12 +1,12 @@
-import { useState } from 'react'
 import { Compass, Loader2, Database, TrendingUp, TrendingDown, Minus } from 'lucide-react'
 import {
   RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis,
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts'
 import { useLanguage } from '../i18n/LanguageContext'
-import { useResidents } from '../data/nursing'
 import { useCareCycleQuadrant } from '../data/carecycle'
+import ResidentSelect from './ResidentSelect'
+import { useResidentPicker } from '../data/useResidentPicker'
 
 // Fixed series colors (validated palette: CVD-safe, fixed order, never cycled).
 // The gold slot carries a contrast WARN → relieved by the legend + delta chips.
@@ -28,21 +28,24 @@ const TOOLTIP_STYLE = { fontSize: 12, background: 'rgba(255,255,255,0.95)', bord
  */
 export default function QuadrantPanel() {
   const { t } = useLanguage()
-  const { residents, isLoading: residentsLoading } = useResidents()
-  const [selected, setSelected] = useState('')
-  const residentId = selected || residents[0]?.id || null
+  const { residents, residentsLoading, residentId, setSelected } = useResidentPicker()
 
   const { quadrant, isLoading, isError } = useCareCycleQuadrant(residentId)
   const loading = residentsLoading || !residentId || isLoading
 
-  const radarData = (quadrant?.dimensions ?? []).map((d) => ({
+  const dims = quadrant?.dimensions ?? []
+  const radarData = dims.map((d) => ({
     dimension: t(d.label),
     baseline: d.baseline,
     current: d.current,
     target: d.target,
   }))
   const evolution = (quadrant?.evolution ?? []).map((r) => ({ ...r, label: `W${r.week}` }))
-  const hasData = radarData.some((d) => d.current !== null)
+  const hasData = dims.some((d) => d.current !== null)
+  // The radar reads a null vertex as 0 (dead-center) — indistinguishable from a
+  // genuinely-worst score. Only draw it when every dimension has a value;
+  // otherwise the delta chips (which show "—" honestly) carry the story.
+  const radarComplete = dims.length === 4 && dims.every((d) => d.current !== null && d.baseline !== null)
 
   return (
     <div className="glass-card p-5 mb-6">
@@ -59,15 +62,7 @@ export default function QuadrantPanel() {
             </p>
           </div>
         </div>
-        <select
-          value={residentId ?? ''}
-          onChange={(e) => setSelected(e.target.value)}
-          className="glass-input text-xs text-brand-dark px-3 py-1.5 rounded-lg"
-        >
-          {residents.map((r) => (
-            <option key={r.id} value={r.id}>{r.name}{r.room !== '—' ? ` · ${r.room}` : ''}</option>
-          ))}
-        </select>
+        <ResidentSelect residents={residents} value={residentId} onChange={setSelected} />
       </div>
 
       {loading ? (
@@ -116,6 +111,11 @@ export default function QuadrantPanel() {
               <p className="text-[11px] font-semibold text-brand-dark mb-1">
                 {t({ es: 'Actual vs. línea base (Semana 1) vs. metas', en: 'Current vs. Week-1 baseline vs. targets' })}
               </p>
+              {!radarComplete ? (
+                <div className="h-64 flex items-center justify-center text-center px-6 text-xs text-brand-muted">
+                  {t({ es: 'El radar se muestra cuando las 4 dimensiones tienen datos en el ciclo.', en: 'The radar appears once all 4 dimensions have data in the cycle.' })}
+                </div>
+              ) : (
               <div className="h-64">
                 <ResponsiveContainer width="100%" height="100%">
                   <RadarChart data={radarData} outerRadius="70%">
@@ -133,6 +133,7 @@ export default function QuadrantPanel() {
                   </RadarChart>
                 </ResponsiveContainer>
               </div>
+              )}
             </div>
 
             {/* Weekly evolution of the four dimensions */}
@@ -148,14 +149,16 @@ export default function QuadrantPanel() {
                     <YAxis domain={[0, 100]} tick={{ fontSize: 10 }} stroke="#94a3b8" />
                     <Tooltip contentStyle={TOOLTIP_STYLE} />
                     <Legend wrapperStyle={{ fontSize: 10 }} />
+                    {/* dot r=2 so an isolated week (a new cycle's week 1, or a
+                        sparse series) is visible — a lone point draws no line. */}
                     <Line type="monotone" dataKey="physical" name={t({ es: 'Físico', en: 'Physical' })}
-                      stroke={DIM_COLOR.physical} strokeWidth={2} dot={false} connectNulls />
+                      stroke={DIM_COLOR.physical} strokeWidth={2} dot={{ r: 2 }} connectNulls />
                     <Line type="monotone" dataKey="nutritional" name={t({ es: 'Nutricional', en: 'Nutritional' })}
-                      stroke={DIM_COLOR.nutritional} strokeWidth={2} dot={false} connectNulls />
+                      stroke={DIM_COLOR.nutritional} strokeWidth={2} dot={{ r: 2 }} connectNulls />
                     <Line type="monotone" dataKey="emotional" name={t({ es: 'Emocional', en: 'Emotional' })}
-                      stroke={DIM_COLOR.emotional} strokeWidth={2} dot={false} connectNulls />
+                      stroke={DIM_COLOR.emotional} strokeWidth={2} dot={{ r: 2 }} connectNulls />
                     <Line type="monotone" dataKey="clinical" name={t({ es: 'Clínico', en: 'Clinical' })}
-                      stroke={DIM_COLOR.clinical} strokeWidth={2} dot={false} connectNulls />
+                      stroke={DIM_COLOR.clinical} strokeWidth={2} dot={{ r: 2 }} connectNulls />
                   </LineChart>
                 </ResponsiveContainer>
               </div>

@@ -1,33 +1,22 @@
-import { useState } from 'react'
-import { HeartPulse, Pill, BellRing, StickyNote, AlertTriangle, Loader2, Database, ShieldCheck } from 'lucide-react'
 import {
   AreaChart, Area, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   ReferenceLine, ResponsiveContainer, Legend,
 } from 'recharts'
+import { HeartPulse, Pill, BellRing, StickyNote, AlertTriangle, Loader2, Database, ShieldCheck } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
-import { useResidents, useVitalSeries } from '../data/nursing'
+import { useVitalSeries } from '../data/nursing'
 import { useResidentMedications } from '../data/medications'
 import { useResidentNotes } from '../data/notes'
 import { useAlerts } from '../data/alerts'
 import { useIncidents } from '../data/incidents'
+import { AREA_LABEL, SEVERITY_LABEL } from '../i18n/labels'
+import ResidentSelect from './ResidentSelect'
+import { useResidentPicker } from '../data/useResidentPicker'
 
 const SEVERITY_STYLE = {
   CRITICAL: 'bg-red-500/10 border-red-500/30 text-red-700',
   WARNING: 'bg-amber-500/10 border-amber-500/30 text-amber-700',
   INFO: 'bg-sky-500/10 border-sky-500/30 text-sky-700',
-}
-const SEVERITY_LABEL = {
-  CRITICAL: { es: 'Crítica', en: 'Critical' },
-  WARNING: { es: 'Advertencia', en: 'Warning' },
-  INFO: { es: 'Informativa', en: 'Info' },
-}
-const AREA_LABEL = {
-  CLINICAL: { es: 'Clínico', en: 'Clinical' },
-  MEDICATION: { es: 'Medicación', en: 'Medication' },
-  NUTRITION: { es: 'Nutrición', en: 'Nutrition' },
-  PSYCH: { es: 'Psicología', en: 'Psychology' },
-  PHYSIO: { es: 'Fisioterapia', en: 'Physiotherapy' },
-  OPERATIONS: { es: 'Operaciones', en: 'Operations' },
 }
 const INCIDENT_TYPE_LABEL = {
   FALL: { es: 'Caída', en: 'Fall' },
@@ -47,16 +36,6 @@ const INCIDENT_STATUS_LABEL = {
   REVIEWING: { es: 'En revisión', en: 'Reviewing' },
   RESOLVED: { es: 'Resuelto', en: 'Resolved' },
 }
-const NOTE_AREA_LABEL = {
-  CLINICAL: { es: 'Clínica', en: 'Clinical' },
-  PSYCH: { es: 'Psicología', en: 'Psychology' },
-  PHYSIO: { es: 'Fisioterapia', en: 'Physio' },
-  NUTRITION: { es: 'Nutrición', en: 'Nutrition' },
-  NURSING: { es: 'Enfermería', en: 'Nursing' },
-  COORDINATION: { es: 'Coordinación', en: 'Coordination' },
-  GENERAL: { es: 'General', en: 'General' },
-}
-
 const MODES = {
   vitals: {
     icon: HeartPulse,
@@ -109,9 +88,7 @@ function LoadError({ t }) {
  */
 export default function ResidentDataPanel({ show = 'vitals' }) {
   const { t, lang } = useLanguage()
-  const { residents, isLoading: residentsLoading } = useResidents()
-  const [selected, setSelected] = useState('')
-  const residentId = selected || residents[0]?.id || null
+  const { residents, residentsLoading, residentId, setSelected } = useResidentPicker()
   const loc = lang === 'es' ? 'es-MX' : 'en-US'
 
   const { byType, isLoading: vitalsLoading, isError: vitalsError } = useVitalSeries(show === 'vitals' ? residentId : null)
@@ -122,7 +99,11 @@ export default function ResidentDataPanel({ show = 'vitals' }) {
   const { alerts: residentAlerts, isLoading: alertsLoading, isError: alertsError } = useAlerts({
     residentId, enabled: show === 'alerts' && !!residentId,
   })
-  const { incidents, isLoading: incidentsLoading, isError: incidentsError } = useIncidents({ enabled: show === 'incidents' })
+  // Server-side resident filter — the org incident list is paginated, so a
+  // client-side filter of it can miss this resident's rows at scale.
+  const { incidents: residentIncidents, isLoading: incidentsLoading, isError: incidentsError } = useIncidents({
+    residentId, enabled: show === 'incidents' && !!residentId,
+  })
 
   // A disabled query (roster still loading → residentId null) reports
   // isLoading=false; without this gate the panel would flash the empty state.
@@ -168,8 +149,6 @@ export default function ResidentDataPanel({ show = 'vitals' }) {
     { label: { es: 'FC', en: 'HR' }, value: latestOf('HEART_RATE')?.value, unit: 'bpm' },
   ].filter((v) => v.value != null)
 
-  const residentIncidents = incidents.filter((i) => i.residentId === residentId)
-
   return (
     <div className="glass-card p-5 mb-6">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -185,19 +164,11 @@ export default function ResidentDataPanel({ show = 'vitals' }) {
             </p>
           </div>
         </div>
-        <select
-          value={residentId ?? ''}
-          onChange={(e) => setSelected(e.target.value)}
-          className="glass-input text-xs text-brand-dark px-3 py-1.5 rounded-lg"
-        >
-          {residents.map((r) => (
-            <option key={r.id} value={r.id}>{r.name}{r.room !== '—' ? ` · ${r.room}` : ''}</option>
-          ))}
-        </select>
+        <ResidentSelect residents={residents} value={residentId} onChange={setSelected} />
       </div>
 
       {show === 'vitals' && (
-        booting || vitalsLoading ? <Spinner /> : vitalsError ? <LoadError t={t} /> : bpData.length === 0 && glucoseData.length === 0 ? (
+        booting || vitalsLoading ? <Spinner /> : vitalsError ? <LoadError t={t} /> : bpData.length === 0 && glucoseData.length === 0 && latestTiles.length === 0 ? (
           <Empty>{t({ es: 'Sin signos vitales registrados.', en: 'No vital signs recorded.' })}</Empty>
         ) : (
           <div className="space-y-4">
@@ -329,7 +300,7 @@ export default function ResidentDataPanel({ show = 'vitals' }) {
             {notes.map((n) => (
               <div key={n.id} className="rounded-xl bg-white/40 border border-white/60 px-4 py-2.5">
                 <div className="flex flex-wrap items-center gap-2 text-[10px] text-brand-muted">
-                  <span className="px-2 py-0.5 rounded-full bg-brand-accent/10 text-brand-accent font-semibold">{t(NOTE_AREA_LABEL[n.area] ?? { es: n.area, en: n.area })}</span>
+                  <span className="px-2 py-0.5 rounded-full bg-brand-accent/10 text-brand-accent font-semibold">{t(AREA_LABEL[n.area] ?? { es: n.area, en: n.area })}</span>
                   {n.authorName && <span>{n.authorName}</span>}
                   <span className="ml-auto">{new Date(n.createdAt).toLocaleString(loc, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
                 </div>

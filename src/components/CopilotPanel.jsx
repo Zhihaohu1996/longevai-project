@@ -23,13 +23,13 @@ const QUICK_PROMPTS = [
 ]
 
 export default function CopilotPanel({ open, onClose, residentId }) {
-  const { t } = useLanguage()
+  const { t, lang } = useLanguage()
   const copilot = useCopilot()
   const [messages, setMessages] = useState(INITIAL_MESSAGES)
   const [input, setInput] = useState('')
   const [typing, setTyping] = useState(false)
 
-  const now = () => new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+  const now = () => new Date().toLocaleTimeString(lang === 'es' ? 'es-MX' : 'en-US', { hour: 'numeric', minute: '2-digit' })
 
   const sendMessage = async (text) => {
     if (!text.trim() || typing) return

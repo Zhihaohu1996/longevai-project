@@ -1,8 +1,8 @@
-import { useState } from 'react'
 import { CalendarRange, CheckCircle2, Clock, Circle, AlertCircle, FileText, Loader2, Database } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
-import { useResidents } from '../data/nursing'
 import { useResidentCareCycle } from '../data/carecycle'
+import ResidentSelect from './ResidentSelect'
+import { useResidentPicker } from '../data/useResidentPicker'
 
 // Progress-bar ticks the dashboards already show (W1/W4/W8/W12/W16).
 const TICKS = [1, 4, 8, 12, 16]
@@ -24,10 +24,8 @@ const STATUS_META = {
  */
 export default function CareCyclePanel({ residentId: fixedId = null }) {
   const { t, lang } = useLanguage()
-  const { residents, isLoading: residentsLoading } = useResidents()
-  const [selected, setSelected] = useState('')
+  const { residents, residentsLoading, residentId, setSelected } = useResidentPicker(fixedId)
   const standalone = !fixedId
-  const residentId = fixedId || selected || residents[0]?.id || null
   const loc = lang === 'es' ? 'es-MX' : 'en-US'
 
   const { cycle, isLoading, isError } = useResidentCareCycle(residentId)
@@ -50,17 +48,7 @@ export default function CareCyclePanel({ residentId: fixedId = null }) {
             </p>
           </div>
         </div>
-        {standalone && (
-          <select
-            value={residentId ?? ''}
-            onChange={(e) => setSelected(e.target.value)}
-            className="glass-input text-xs text-brand-dark px-3 py-1.5 rounded-lg"
-          >
-            {residents.map((r) => (
-              <option key={r.id} value={r.id}>{r.name}{r.room !== '—' ? ` · ${r.room}` : ''}</option>
-            ))}
-          </select>
-        )}
+        {standalone && <ResidentSelect residents={residents} value={residentId} onChange={setSelected} />}
       </div>
 
       {loading ? (

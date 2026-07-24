@@ -1,14 +1,6 @@
 import { useLanguage } from '../i18n/LanguageContext'
 import { useAlerts } from './alerts'
-
-const AREA_LABEL = {
-  CLINICAL: { es: 'Clínico', en: 'Clinical' },
-  MEDICATION: { es: 'Medicación', en: 'Medication' },
-  NUTRITION: { es: 'Nutrición', en: 'Nutrition' },
-  PSYCH: { es: 'Psicología', en: 'Psychology' },
-  PHYSIO: { es: 'Fisioterapia', en: 'Physiotherapy' },
-  OPERATIONS: { es: 'Operaciones', en: 'Operations' },
-}
+import { AREA_LABEL } from '../i18n/labels'
 
 /** Live coordination alerts mapped to the DashboardShell notification shape, so
  *  the bell shows the SAME real conflicts as the panels — a critical alert a

@@ -21,7 +21,7 @@ function ageFrom(birthDate) {
   return age
 }
 
-export function mapResident(r) {
+function mapResident(r) {
   return {
     id: r.id,
     name: `${r.firstName} ${r.lastName}`,

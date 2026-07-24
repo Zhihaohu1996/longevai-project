@@ -1,19 +1,13 @@
-import { useState } from 'react'
 import { TrendingDown, Flower2, Activity, Timer, Loader2, Database } from 'lucide-react'
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine,
   RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer,
 } from 'recharts'
 import { useLanguage } from '../i18n/LanguageContext'
-import { useResidents } from '../data/nursing'
 import { useResidentAssessments } from '../data/assessments'
-
-const DOMAIN_LABELS = {
-  physical: { es: 'Físico', en: 'Physical' },
-  psychological: { es: 'Psicológico', en: 'Psychological' },
-  social: { es: 'Social', en: 'Social' },
-  environment: { es: 'Entorno', en: 'Environment' },
-}
+import { WHOQOL_DOMAIN_LABEL as DOMAIN_LABELS } from '../i18n/labels'
+import ResidentSelect from './ResidentSelect'
+import { useResidentPicker } from '../data/useResidentPicker'
 
 // Line-chart scales. `cutoff` draws the amber clinical-threshold reference.
 const LINE_SCALES = {
@@ -57,11 +51,7 @@ const LINE_SCALES = {
  */
 export default function AssessmentPanel({ show = 'gds' }) {
   const { t, lang } = useLanguage()
-  const { residents, isLoading: residentsLoading } = useResidents()
-  const [selected, setSelected] = useState('')
-  // Derived default: first real resident until the user picks one (no effect
-  // needed — avoids a setState-in-effect cascade).
-  const residentId = selected || residents[0]?.id || null
+  const { residents, residentsLoading, residentId, setSelected } = useResidentPicker()
 
   const scale = LINE_SCALES[show] ?? null
   const { assessments: series, isLoading: seriesLoading, isError: seriesError } = useResidentAssessments(scale ? residentId : null, scale?.type)
@@ -108,15 +98,7 @@ export default function AssessmentPanel({ show = 'gds' }) {
             </p>
           </div>
         </div>
-        <select
-          value={residentId ?? ''}
-          onChange={(e) => setSelected(e.target.value)}
-          className="glass-input text-xs text-brand-dark px-3 py-1.5 rounded-lg"
-        >
-          {residents.map((r) => (
-            <option key={r.id} value={r.id}>{r.name}{r.room !== '—' ? ` · ${r.room}` : ''}</option>
-          ))}
-        </select>
+        <ResidentSelect residents={residents} value={residentId} onChange={setSelected} />
       </div>
 
       {scale && (

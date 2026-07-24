@@ -1,15 +1,20 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { api } from '../lib/apiClient'
 
 const EMPTY = []
 
 /** Live safety incidents (falls, med errors, behavioral…). Defaults to the
- *  unresolved queue; pass a status to filter. */
-export function useIncidents({ status, enabled = true } = {}) {
-  const qs = status ? `?status=${status}` : ''
+ *  unresolved queue; pass a status to filter, or a residentId to scope
+ *  SERVER-side (the org list is paginated, so a client-side filter of it can
+ *  silently miss a resident's incidents once the facility scales). */
+export function useIncidents({ status, residentId, enabled = true } = {}) {
+  const params = new URLSearchParams()
+  if (status) params.set('status', status)
+  if (residentId) params.set('residentId', residentId)
+  const qs = params.toString()
   const q = useQuery({
-    queryKey: ['incidents', status ?? null],
-    queryFn: () => api.get(`/incidents${qs}`),
+    queryKey: ['incidents', { status: status ?? null, residentId: residentId ?? null }],
+    queryFn: () => api.get(`/incidents${qs ? `?${qs}` : ''}`),
     refetchInterval: 60_000,
     enabled, // no polling when the screen is on mock/demo mode
   })
@@ -19,22 +24,4 @@ export function useIncidents({ status, enabled = true } = {}) {
     isLoading: q.isLoading,
     isError: q.isError,
   }
-}
-
-/** Report a new incident for a resident. */
-export function useReportIncident() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ residentId, ...body }) => api.post(`/residents/${residentId}/incidents`, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['incidents'] }),
-  })
-}
-
-/** Move an incident along its lifecycle (review / resolve). */
-export function useUpdateIncident() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: ({ id, ...body }) => api.patch(`/incidents/${id}`, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['incidents'] }),
-  })
 }

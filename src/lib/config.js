@@ -19,7 +19,9 @@ export const flags = {
   // real backend. Set VITE_API_<X>=false to force a screen back onto mock.
   api: {
     residents: env.VITE_API_RESIDENTS !== 'false',
-    vitals: env.VITE_API_VITALS !== 'false',
+    // `alerts` is the master gate for the Fase-2 live clinical layers (vitals /
+    // meds / assessments / cycle / quadrant panels all ride on it) — there is
+    // no separate vitals switch, so none is defined here.
     alerts: env.VITE_API_ALERTS !== 'false',
     incidents: env.VITE_API_INCIDENTS !== 'false',
     menu: env.VITE_API_MENU !== 'false',

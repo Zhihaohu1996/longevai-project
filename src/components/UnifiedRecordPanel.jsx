@@ -1,11 +1,11 @@
-import { useState } from 'react'
 import { FolderOpen, Loader2, Database, ShieldCheck, ShieldOff, BellRing, Utensils } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
-import { useResidents } from '../data/nursing'
 import { useResidentReport } from '../data/report'
 import { useLatestAssessments } from '../data/assessments'
 import { useResidentConsents } from '../data/consents'
 import { useAlerts } from '../data/alerts'
+import ResidentSelect from './ResidentSelect'
+import { useResidentPicker } from '../data/useResidentPicker'
 
 const RISK_STYLE = {
   GREEN: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700',
@@ -36,9 +36,7 @@ const SCALE_TILES = [
  */
 export default function UnifiedRecordPanel() {
   const { t, lang } = useLanguage()
-  const { residents, isLoading: residentsLoading } = useResidents()
-  const [selected, setSelected] = useState('')
-  const residentId = selected || residents[0]?.id || null
+  const { residents, residentsLoading, residentId, setSelected } = useResidentPicker()
   const loc = lang === 'es' ? 'es-MX' : 'en-US'
 
   const { report, isLoading: reportLoading, isError: reportError } = useResidentReport(residentId)
@@ -68,15 +66,7 @@ export default function UnifiedRecordPanel() {
             </p>
           </div>
         </div>
-        <select
-          value={residentId ?? ''}
-          onChange={(e) => setSelected(e.target.value)}
-          className="glass-input text-xs text-brand-dark px-3 py-1.5 rounded-lg"
-        >
-          {residents.map((res) => (
-            <option key={res.id} value={res.id}>{res.name}{res.room !== '—' ? ` · ${res.room}` : ''}</option>
-          ))}
-        </select>
+        <ResidentSelect residents={residents} value={residentId} onChange={setSelected} />
       </div>
 
       {loading ? (

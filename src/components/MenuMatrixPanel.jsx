@@ -30,8 +30,10 @@ export default function MenuMatrixPanel() {
     }
     byResident.get(e.residentId).meals[e.mealType] = e
   }
+  // Count only the meals this matrix DISPLAYS (B/L/D) so a snack can never be
+  // counted-but-invisible — the chef's service list is where snacks are shown.
   const counts = { OK: 0, REVIEW: 0, CONFLICT: 0 }
-  for (const e of entries) counts[e.validation.status] += 1
+  for (const e of entries) if (MEALS.includes(e.mealType)) counts[e.validation.status] += 1
 
   return (
     <div className="glass-card p-5 mb-6">
