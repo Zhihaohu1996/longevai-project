@@ -223,7 +223,7 @@ describe('VISITS — family visit scheduler: request vs decide', () => {
     expect(await status(cookies.family, 'GET', `/residents/${elenaId}/visits`)).toBe(200)
     expect(await status(cookies.family, 'GET', `/residents/${miguelId}/visits`)).toBe(403) // scope
     expect(await status(cookies.family, 'POST', `/residents/${elenaId}/visits`, {})).toBe(422) // write authz ok, body invalid
-    expect(await status(cookies.family, 'POST', `/residents/${elenaId}/visits`, { requestedAt: '2020-01-01T10:00:00.000Z' })).toBe(409) // past → rejected, no row
+    expect(await status(cookies.family, 'POST', `/residents/${elenaId}/visits`, { requestedAt: '2020-01-01T10:00:00.000Z' })).toBe(400) // past → bad request, no row
     expect(await status(cookies.chef, 'GET', `/residents/${elenaId}/visits`)).toBe(403)
     expect(await status(cookies.chef, 'POST', `/residents/${elenaId}/visits`, {})).toBe(403)
   })

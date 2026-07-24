@@ -1,9 +1,9 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { AuditAction, VisitStatus, Prisma } from '@prisma/client'
+import { AuditAction, VisitStatus, SessionStatus, Prisma } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
 import { appendAuditFromReq } from '../../lib/audit.js'
-import { notFound, forbidden, conflict } from '../../lib/errors.js'
+import { notFound, forbidden, badRequest } from '../../lib/errors.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
 import { isResidentScoped } from '../rbac/permissions.js'
 
@@ -18,7 +18,8 @@ import { isResidentScoped } from '../rbac/permissions.js'
 const ResidentParam = z.object({ residentId: z.string().min(1).max(40) })
 const IdParam = z.object({ id: z.string().min(1).max(40) })
 const CLOCK_SKEW_MS = 5 * 60 * 1000
-const CONFLICT_WINDOW_MS = 60 * 60 * 1000 // a visit within 1h of a session clashes
+const CONFLICT_WINDOW_MS = 60 * 60 * 1000 // buffer around a session that a visit clashes with
+const MAX_SESSION_MS = 8 * 60 * 60 * 1000 // Session.durationMin is capped at 480 min
 
 const CreateBody = z.object({
   requestedAt: z.coerce.date(),
@@ -71,14 +72,24 @@ export async function visitRoutes(app: FastifyInstance): Promise<void> {
       })
       if (visits.length === 0) return { data: [] }
 
-      // Fetch sessions across the visit span once; check each visit in-app.
-      const from = new Date(Math.min(...visits.map((v) => v.requestedAt.getTime())) - CONFLICT_WINDOW_MS)
-      const to = new Date(Math.max(...visits.map((v) => v.requestedAt.getTime())) + CONFLICT_WINDOW_MS)
+      // Fetch the resident's SCHEDULED sessions across the visit span once (a
+      // cancelled/missed session isn't a real clash). The lower bound backs off
+      // by the max session length so a long session that STARTS before the span
+      // but overlaps a visit is still caught.
+      const reqTimes = visits.map((v) => v.requestedAt.getTime())
+      const from = new Date(Math.min(...reqTimes) - CONFLICT_WINDOW_MS - MAX_SESSION_MS)
+      const to = new Date(Math.max(...reqTimes) + CONFLICT_WINDOW_MS)
       const sessions = await prisma.session.findMany({
-        where: { orgId: user.orgId, residentId, scheduledAt: { gte: from, lte: to } },
-        select: { scheduledAt: true },
+        where: { orgId: user.orgId, residentId, status: SessionStatus.SCHEDULED, scheduledAt: { gte: from, lte: to } },
+        select: { scheduledAt: true, durationMin: true },
       })
-      const clashes = (t: Date) => sessions.some((s) => Math.abs(s.scheduledAt.getTime() - t.getTime()) < CONFLICT_WINDOW_MS)
+      // A visit clashes if it falls within [start − buffer, start + duration + buffer].
+      const clashes = (t: Date) =>
+        sessions.some((s) => {
+          const start = s.scheduledAt.getTime()
+          const end = start + s.durationMin * 60_000
+          return t.getTime() >= start - CONFLICT_WINDOW_MS && t.getTime() <= end + CONFLICT_WINDOW_MS
+        })
 
       return { data: visits.map((v) => toDTO(v, clashes(v.requestedAt))) }
     },
@@ -95,7 +106,7 @@ export async function visitRoutes(app: FastifyInstance): Promise<void> {
       await assertResidentInScope(req, residentId)
 
       if (body.requestedAt.getTime() < Date.now() - CLOCK_SKEW_MS) {
-        throw conflict('The requested visit time is in the past')
+        throw badRequest('The requested visit time is in the past')
       }
 
       const created = await prisma.visitRequest.create({
