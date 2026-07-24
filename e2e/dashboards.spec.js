@@ -105,6 +105,15 @@ test.describe('real-data dashboards render', () => {
     await expect(panel.getByText(/Elena ha descansado bien/).first()).toBeVisible()
   })
 
+  test('Family: real visit scheduler (request + team confirmation)', async ({ page }) => {
+    await loginAs(page, 'family@longevai.test')
+    await page.getByRole('button', { name: /Agendar Visita|Visit Scheduler/i }).first().click()
+    const panel = page.locator('div.glass-card').filter({ hasText: 'Agendar una visita — datos reales' }).last()
+    await expect(panel).toBeVisible()
+    // The seeded confirmed visit's team note is shown.
+    await expect(panel.getByText(/Los esperamos/).first()).toBeVisible()
+  })
+
   test('Chef: real-time inventory traffic light with MRP weekly need', async ({ page }) => {
     await loginAs(page, 'chef@longevai.test')
     await page.goto('/dashboard/chef')

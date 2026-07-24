@@ -20,6 +20,7 @@ import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import { useResidents } from '../data/nursing'
 import MessagesPanel from '../components/MessagesPanel'
+import VisitsPanel from '../components/VisitsPanel'
 import { useResidentWellness } from '../data/wellness'
 
 /* ================================================================
@@ -930,7 +931,10 @@ export default function FamilyPortal() {
             )}
 
             {/* ======== SECTION: VISIT SCHEDULER ======== */}
-            {activeSection === 'visits' && (
+            {activeSection === 'visits' && useLive && linkedResident && (
+                <VisitsPanel residentId={linkedResident.id} />
+            )}
+            {activeSection === 'visits' && !(useLive && linkedResident) && (
                 <div className="space-y-6">
                     <SectionCard title={t({ es: 'Reservar una visita', en: 'Book a Visit' })} icon={Calendar} subtitle={t({ es: 'Seleccione un horario disponible para solicitar una visita', en: 'Select an available time slot to request a visit' })}>
                         <div className="space-y-2">

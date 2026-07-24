@@ -35,6 +35,7 @@ const TABLES = [
   'care_cycles',
   'sessions',
   'family_messages',
+  'visit_requests',
   'menu_entries',
   'dietary_restrictions',
   'dishes',

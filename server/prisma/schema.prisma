@@ -239,6 +239,13 @@ enum MessageCategory {
   REQUEST
 }
 
+// Family Portal "Visit Scheduler" — the state of a requested visit.
+enum VisitStatus {
+  PENDING // family requested, awaiting the care team's decision
+  CONFIRMED // the team confirmed the slot
+  DECLINED // the team declined (teamNote suggests alternatives)
+}
+
 // ---------------------------------------------------------------------------
 // Tenancy & identity
 // ---------------------------------------------------------------------------
@@ -365,6 +372,7 @@ model Resident {
   menuEntries   MenuEntry[]
   sessions      Session[]
   familyMessages FamilyMessage[]
+  visitRequests VisitRequest[]
 
   @@index([orgId, riskLevel])
   @@index([orgId, isSynthetic])
@@ -739,6 +747,28 @@ model FamilyMessage {
 
   @@index([orgId, residentId, createdAt])
   @@map("family_messages")
+}
+
+// Family Portal "Visit Scheduler" — a family's request to visit their relative.
+// Family creates it PENDING; the care team CONFIRMS/DECLINES. Read/written only
+// within the family member's resident scope.
+model VisitRequest {
+  id            String      @id @default(cuid())
+  orgId         String
+  residentId    String
+  requestedById String // the family user who asked
+  requestedAt   DateTime // the desired visit date + time
+  status        VisitStatus @default(PENDING)
+  familyNote    String?     @db.VarChar(500)
+  teamNote      String?     @db.VarChar(500) // the team's reply on confirm/decline
+  decidedById   String? // staff who decided
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, residentId, requestedAt])
+  @@map("visit_requests")
 }
 
 // A checkpoint within a cycle. `type` is the catalog code (bilingual labels

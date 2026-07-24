@@ -13,7 +13,7 @@ import {
   PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType, MealType,
   IncidentType, IncidentSeverity, IncidentStatus, AssessmentType, NoteArea,
   CareCycleStatus, CareMilestoneType, RestrictionType, DishTexture,
-  FinanceKind, FinanceCategory, SessionType, SessionStatus, MessageCategory,
+  FinanceKind, FinanceCategory, SessionType, SessionStatus, MessageCategory, VisitStatus,
 } from '@prisma/client'
 import { hashPassword } from '../src/modules/auth/password.js'
 import { dateOnlyInTz } from '../src/lib/business-date.js'
@@ -501,6 +501,27 @@ async function main(): Promise<void> {
       ],
     })
     console.log('  family messages: 4 (Elena thread)')
+  }
+
+  // --- Family Portal visit scheduler: sample Elena visits --------------------
+  const existingVisits = await prisma.visitRequest.count()
+  if (existingVisits === 0) {
+    const elenaId = createdResidents[0]!
+    const familyU = users.get(Role.FAMILY)!
+    const gerontoU = users.get(Role.GERONTOLOGIST)!
+    const inDaysAt = (n: number, h: number) => {
+      const d = new Date()
+      d.setUTCDate(d.getUTCDate() + n)
+      d.setUTCHours(h, 0, 0, 0)
+      return d
+    }
+    await prisma.visitRequest.createMany({
+      data: [
+        { orgId: org.id, residentId: elenaId, requestedById: familyU, requestedAt: inDaysAt(2, 17), status: VisitStatus.CONFIRMED, familyNote: 'Visita familiar del domingo por la mañana.', teamNote: '¡Confirmado! Los esperamos, será muy valioso para Elena.', decidedById: gerontoU },
+        { orgId: org.id, residentId: elenaId, requestedById: familyU, requestedAt: inDaysAt(9, 18), status: VisitStatus.PENDING, familyNote: '¿Podríamos visitarla también el siguiente fin de semana?' },
+      ],
+    })
+    console.log('  visit requests: 2 (Elena)')
   }
 
   // --- Smart kitchen (Module 7): dish catalog + restrictions + today's menu -
