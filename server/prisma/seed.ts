@@ -13,7 +13,7 @@ import {
   PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType, MealType,
   IncidentType, IncidentSeverity, IncidentStatus, AssessmentType, NoteArea,
   CareCycleStatus, CareMilestoneType, RestrictionType, DishTexture,
-  FinanceKind, FinanceCategory,
+  FinanceKind, FinanceCategory, SessionType, SessionStatus,
 } from '@prisma/client'
 import { hashPassword } from '../src/modules/auth/password.js'
 import { dateOnlyInTz } from '../src/lib/business-date.js'
@@ -434,6 +434,50 @@ async function main(): Promise<void> {
       })
     }
     console.log(`  ${cycles.length} care cycles (16-week Modelo Plenitud) + ${cycles.length * MILESTONES.length} milestones`)
+  }
+
+  // --- Module 6: Personalized Schedule / Agenda -----------------------------
+  // A deterministic agenda (past + today + upcoming) anchored to the facility's
+  // "today", so /sessions/today and the agenda panel always have live rows.
+  const existingSessions = await prisma.session.count()
+  if (existingSessions === 0) {
+    const [elenaR, rosaR, miguelR] = createdResidents
+    const physioU = users.get(Role.PHYSIOTHERAPIST)!
+    const psychU = users.get(Role.PSYCHOLOGIST)!
+    const medicoU = users.get(Role.FAMILY_DOCTOR)!
+    const nutriU = users.get(Role.NUTRITIONIST)!
+    const gerontoU = users.get(Role.GERONTOLOGIST)!
+    // Anchor to the FACILITY's business date (same as the menu seed + the
+    // /sessions/today query), NOT the UTC calendar date — otherwise, when the
+    // seed runs in the early UTC morning, "UTC today" is the org's LOCAL tomorrow
+    // and today's agenda comes back empty. hourUtc 15-18 (= 09-12 local, UTC-6/5)
+    // keeps each session on the intended local date under any DST.
+    const localToday = dateOnlyInTz(new Date(), 'America/Mexico_City')
+    const at = (dayOffset: number, hourUtc: number) =>
+      new Date(localToday.getTime() + dayOffset * 86_400_000 + hourUtc * 3_600_000)
+    const S = (
+      residentId: string, type: SessionType, title: string, ownerRole: Role, createdById: string,
+      dayOffset: number, hourUtc: number, status: SessionStatus = SessionStatus.SCHEDULED, durationMin = 45,
+    ) => ({ orgId: org.id, residentId, type, title, scheduledAt: at(dayOffset, hourUtc), durationMin, status, ownerRole, createdById })
+    const sessionRows = [
+      // TODAY — a live cross-resident agenda.
+      S(elenaR!, SessionType.PSYCH, 'Sesión individual — estado de ánimo', Role.PSYCHOLOGIST, psychU, 0, 16),
+      S(elenaR!, SessionType.PHYSIO, 'Rutina de movilidad + equilibrio (TUG)', Role.PHYSIOTHERAPIST, physioU, 0, 18),
+      S(rosaR!, SessionType.ACTIVITY, 'Grupo de lectura', Role.GERONTOLOGIST, gerontoU, 0, 17, SessionStatus.SCHEDULED, 60),
+      S(miguelR!, SessionType.MEDICAL, 'Revisión médica semanal', Role.FAMILY_DOCTOR, medicoU, 0, 15),
+      // Recent past — completed (history/context).
+      S(elenaR!, SessionType.PHYSIO, 'Rutina de movilidad', Role.PHYSIOTHERAPIST, physioU, -2, 18, SessionStatus.COMPLETED),
+      S(rosaR!, SessionType.NUTRITION, 'Consulta nutricional', Role.NUTRITIONIST, nutriU, -3, 16, SessionStatus.COMPLETED),
+      // Upcoming plan.
+      S(elenaR!, SessionType.MEDICAL, 'Revisión de medicación (Dr. Fuentes)', Role.FAMILY_DOCTOR, medicoU, 2, 15),
+      S(elenaR!, SessionType.PHYSIO, 'Rutina de movilidad + equilibrio', Role.PHYSIOTHERAPIST, physioU, 3, 18),
+      S(rosaR!, SessionType.PSYCH, 'Grupo de apoyo social', Role.PSYCHOLOGIST, psychU, 4, 16, SessionStatus.SCHEDULED, 60),
+      S(miguelR!, SessionType.PHYSIO, 'Prevención de caídas', Role.PHYSIOTHERAPIST, physioU, 5, 18),
+      S(elenaR!, SessionType.ACTIVITY, 'Grupo de lectura', Role.GERONTOLOGIST, gerontoU, 6, 17, SessionStatus.SCHEDULED, 60),
+      S(miguelR!, SessionType.NUTRITION, 'Consulta nutricional', Role.NUTRITIONIST, nutriU, 8, 16),
+    ]
+    await prisma.session.createMany({ data: sessionRows })
+    console.log(`  sessions: ${sessionRows.length} agenda entries (Module 6)`)
   }
 
   // --- Smart kitchen (Module 7): dish catalog + restrictions + today's menu -

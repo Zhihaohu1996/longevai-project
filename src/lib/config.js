@@ -26,6 +26,8 @@ export const flags = {
     incidents: env.VITE_API_INCIDENTS !== 'false',
     menu: env.VITE_API_MENU !== 'false',
     finance: env.VITE_API_FINANCE !== 'false',
+    // Module 6 — the personalized schedule / agenda (sessions).
+    sessions: env.VITE_API_SESSIONS !== 'false',
     // AI Copilot backend (roadmap Fase 3). On: the panel asks the real endpoint,
     // grounded in live data; the deterministic explainer answers until an
     // ANTHROPIC_API_KEY is set server-side, then it's live Claude.

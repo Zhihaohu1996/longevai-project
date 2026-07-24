@@ -187,6 +187,21 @@ describe('CARECYCLE — the 16-week cycle read surface', () => {
   })
 })
 
+describe('SESSIONS — Module 6 agenda: read/write scope', () => {
+  it('clinical roles + CEO read the agenda; kitchen and family cannot', async () => {
+    expect(await status(cookies.geriatra, 'GET', '/sessions/today')).toBe(200)
+    expect(await status(cookies.geriatra, 'GET', `/residents/${miguelId}/sessions`)).toBe(200)
+    expect(await status(cookies.ceo, 'GET', '/sessions/today')).toBe(200)
+    expect(await status(cookies.chef, 'GET', '/sessions/today')).toBe(403)
+    expect(await status(cookies.family, 'GET', `/residents/${elenaId}/sessions`)).toBe(403)
+  })
+  it('specialists hold session:write; CEO/kitchen do not (empty body → 422 proves authz, persists nothing)', async () => {
+    expect(await status(cookies.psicologo, 'POST', `/residents/${miguelId}/sessions`, {})).toBe(422)
+    expect(await status(cookies.ceo, 'POST', `/residents/${miguelId}/sessions`, {})).toBe(403)
+    expect(await status(cookies.chef, 'POST', `/residents/${miguelId}/sessions`, {})).toBe(403)
+  })
+})
+
 describe('MENU — the kitchen cross-validator surface', () => {
   it('chef reads the service list (with validation flags) and the catalog, but never writes', async () => {
     const res = await inj(cookies.chef, 'GET', '/menu')

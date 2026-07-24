@@ -214,6 +214,23 @@ enum CareMilestoneType {
   FINAL // week 16 — final integral report + ROI + renew/discharge decision
 }
 
+// Module 6 (Personalized Schedule / Agenda) — the kind of scheduled session.
+enum SessionType {
+  PHYSIO // physiotherapy / mobility session
+  PSYCH // psychology / emotional session
+  MEDICAL // family-doctor or geriatrician visit
+  NUTRITION // nutrition consult
+  ACTIVITY // recreational / group activity
+  FAMILY_VISIT // family visit
+}
+
+enum SessionStatus {
+  SCHEDULED // planned, upcoming
+  COMPLETED // took place
+  CANCELLED // called off ahead of time
+  MISSED // no-show / not delivered
+}
+
 // ---------------------------------------------------------------------------
 // Tenancy & identity
 // ---------------------------------------------------------------------------
@@ -337,6 +354,7 @@ model Resident {
   careCycles    CareCycle[]
   restrictions  DietaryRestriction[]
   menuEntries   MenuEntry[]
+  sessions      Session[]
 
   @@index([orgId, riskLevel])
   @@index([orgId, isSynthetic])
@@ -665,6 +683,31 @@ model CareCycle {
   @@index([orgId, status])
   @@index([residentId])
   @@map("care_cycles")
+}
+
+// Module 6 — Personalized Schedule / Agenda. One scheduled session on a
+// resident's daily therapeutic/clinical/recreational agenda. ownerRole is the
+// specialist role that leads it (drives the agenda's per-discipline view).
+model Session {
+  id          String        @id @default(cuid())
+  orgId       String
+  residentId  String
+  type        SessionType
+  title       String        @db.VarChar(120)
+  scheduledAt DateTime
+  durationMin Int           @default(30)
+  status      SessionStatus @default(SCHEDULED)
+  ownerRole   Role
+  notes       String?       @db.VarChar(500)
+  createdById String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, scheduledAt])
+  @@index([residentId, scheduledAt])
+  @@map("sessions")
 }
 
 // A checkpoint within a cycle. `type` is the catalog code (bilingual labels

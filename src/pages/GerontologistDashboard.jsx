@@ -13,6 +13,7 @@ import {
 import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import OverviewPanel from '../components/OverviewPanel'
+import AgendaPanel from '../components/AgendaPanel'
 import AlertsPanel from '../components/AlertsPanel'
 import { useOverview } from '../data/overview'
 import { useAlertNotifications } from '../data/notifications'
@@ -159,6 +160,7 @@ export default function GerontologistDashboard() {
   const { t, lang } = useLanguage()
   const { overview } = useOverview()
   const useLive = flags.api.alerts && !flags.demoMode
+  const sessionsLive = flags.api.sessions && !flags.demoMode
   const alertNotifs = useAlertNotifications(useLive)
     const dateLocale = lang === 'es' ? 'es-MX' : 'en-US'
     const [activeSection, setActiveSection] = useState('residents')
@@ -378,7 +380,8 @@ export default function GerontologistDashboard() {
             )}
 
             {/* SECTION: Today's Agenda */}
-            {activeSection === 'agenda' && (
+            {activeSection === 'agenda' && sessionsLive && <AgendaPanel />}
+            {activeSection === 'agenda' && !sessionsLive && (
                 <SectionCard title={t({ es: 'Agenda de hoy', en: "Today's Agenda" })} icon={Calendar} subtitle={t({ es: 'Horario de personal y residentes', en: 'Staff + resident schedule' })}>
                     <div className="space-y-2">
                         {AGENDA.map((a, i) => {

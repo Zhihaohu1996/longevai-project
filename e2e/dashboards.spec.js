@@ -87,6 +87,15 @@ test.describe('real-data dashboards render', () => {
     await expect(page.getByText(/Semana 12\/16/)).toBeVisible()
   })
 
+  test('Gerontologist: today\'s real agenda (Module 6 sessions)', async ({ page }) => {
+    await loginAs(page, 'gerontologo@longevai.test')
+    await page.getByText('Agenda de hoy', { exact: true }).first().click()
+    const panel = page.locator('div.glass-card').filter({ hasText: 'Agenda de hoy — datos reales' }).last()
+    await expect(panel).toBeVisible()
+    // A seeded session scheduled for TODAY (Rosa's reading group / Miguel's medical review).
+    await expect(panel.getByText(/Grupo de lectura|Revisión médica semanal/).first()).toBeVisible()
+  })
+
   test('Chef: real-time inventory traffic light with MRP weekly need', async ({ page }) => {
     await loginAs(page, 'chef@longevai.test')
     await page.goto('/dashboard/chef')
