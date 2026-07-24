@@ -245,6 +245,13 @@ describe('MEDIA — moments gallery: team-curated, family reads', () => {
     expect(await status(cookies.gerontologo, 'POST', `/residents/${elenaId}/media`, {})).toBe(422)
     expect(await status(cookies.ceo, 'POST', `/residents/${elenaId}/media`, {})).toBe(403)
   })
+  it('rejects a future-dated moment (it would pin itself atop every newer real moment)', async () => {
+    // Authorized writer + valid body, but takenAt in the future → 400 (fires before
+    // create, so nothing persists). The gallery orders takenAt desc, so a future
+    // moment would mask the real wall — the same masking class the vitals guard blocks.
+    const future = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString()
+    expect(await status(cookies.gerontologo, 'POST', `/residents/${elenaId}/media`, { category: 'MUSIC', caption: 'from the future', takenAt: future })).toBe(400)
+  })
 })
 
 describe('MENU — the kitchen cross-validator surface', () => {
