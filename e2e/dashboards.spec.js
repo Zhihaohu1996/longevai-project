@@ -96,6 +96,15 @@ test.describe('real-data dashboards render', () => {
     await expect(panel.getByText(/Grupo de lectura|Revisión médica semanal/).first()).toBeVisible()
   })
 
+  test('Family: real message thread with the care team (48h SLA)', async ({ page }) => {
+    await loginAs(page, 'family@longevai.test')
+    await page.getByRole('button', { name: /Mensaje al Equipo|Message Team/i }).first().click()
+    const panel = page.locator('div.glass-card').filter({ hasText: 'Mensajes con el equipo — datos reales' }).last()
+    await expect(panel).toBeVisible()
+    // The seeded care-team reply is in the real thread.
+    await expect(panel.getByText(/Elena ha descansado bien/).first()).toBeVisible()
+  })
+
   test('Chef: real-time inventory traffic light with MRP weekly need', async ({ page }) => {
     await loginAs(page, 'chef@longevai.test')
     await page.goto('/dashboard/chef')

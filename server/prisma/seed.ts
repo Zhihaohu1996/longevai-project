@@ -13,7 +13,7 @@ import {
   PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType, MealType,
   IncidentType, IncidentSeverity, IncidentStatus, AssessmentType, NoteArea,
   CareCycleStatus, CareMilestoneType, RestrictionType, DishTexture,
-  FinanceKind, FinanceCategory, SessionType, SessionStatus,
+  FinanceKind, FinanceCategory, SessionType, SessionStatus, MessageCategory,
 } from '@prisma/client'
 import { hashPassword } from '../src/modules/auth/password.js'
 import { dateOnlyInTz } from '../src/lib/business-date.js'
@@ -478,6 +478,29 @@ async function main(): Promise<void> {
     ]
     await prisma.session.createMany({ data: sessionRows })
     console.log(`  sessions: ${sessionRows.length} agenda entries (Module 6)`)
+  }
+
+  // --- Family Portal messaging: a sample Elena thread ------------------------
+  const existingMessages = await prisma.familyMessage.count()
+  if (existingMessages === 0) {
+    const elenaId = createdResidents[0]!
+    const familyU = users.get(Role.FAMILY)!
+    const gerontoU = users.get(Role.GERONTOLOGIST)!
+    const daysAgoAt = (n: number, h: number) => {
+      const d = new Date()
+      d.setUTCDate(d.getUTCDate() - n)
+      d.setUTCHours(h, 0, 0, 0)
+      return d
+    }
+    await prisma.familyMessage.createMany({
+      data: [
+        { orgId: org.id, residentId: elenaId, authorUserId: familyU, fromStaff: false, category: MessageCategory.QUESTION, body: '¿Cómo ha dormido mi mamá esta semana? La noté un poco cansada en la última videollamada.', createdAt: daysAgoAt(3, 15) },
+        { orgId: org.id, residentId: elenaId, authorUserId: gerontoU, fromStaff: true, category: MessageCategory.QUESTION, body: 'Hola, gracias por escribir. Elena ha descansado bien; ajustamos su rutina de la tarde y participa con gusto en el grupo de lectura. Cualquier cosa, aquí estamos.', createdAt: daysAgoAt(3, 20) },
+        { orgId: org.id, residentId: elenaId, authorUserId: familyU, fromStaff: false, category: MessageCategory.GRATITUDE, body: '¡Muchas gracias por el cuidado y el cariño de todo el equipo!', createdAt: daysAgoAt(2, 10) },
+        { orgId: org.id, residentId: elenaId, authorUserId: familyU, fromStaff: false, category: MessageCategory.REQUEST, body: '¿Podríamos agendar una visita el domingo por la mañana?', createdAt: daysAgoAt(1, 9) },
+      ],
+    })
+    console.log('  family messages: 4 (Elena thread)')
   }
 
   // --- Smart kitchen (Module 7): dish catalog + restrictions + today's menu -

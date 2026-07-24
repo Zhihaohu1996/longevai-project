@@ -231,6 +231,14 @@ enum SessionStatus {
   MISSED // no-show / not delivered
 }
 
+// Family Portal "Message the Care Team" — the family categorizes each message.
+enum MessageCategory {
+  QUESTION
+  CONCERN
+  GRATITUDE
+  REQUEST
+}
+
 // ---------------------------------------------------------------------------
 // Tenancy & identity
 // ---------------------------------------------------------------------------
@@ -271,6 +279,7 @@ model User {
   // A FAMILY/RESIDENT user is scoped to exactly these residents.
   residentLinks  ResidentAccess[]
   recordedVitals VitalSign[]      @relation("VitalRecordedBy")
+  familyMessages FamilyMessage[]
 
   @@unique([orgId, email])
   @@index([orgId, role])
@@ -355,6 +364,7 @@ model Resident {
   restrictions  DietaryRestriction[]
   menuEntries   MenuEntry[]
   sessions      Session[]
+  familyMessages FamilyMessage[]
 
   @@index([orgId, riskLevel])
   @@index([orgId, isSynthetic])
@@ -708,6 +718,27 @@ model Session {
   @@index([orgId, scheduledAt])
   @@index([residentId, scheduledAt])
   @@map("sessions")
+}
+
+// Family Portal "Message the Care Team" — a per-resident message thread between
+// the family and the care team (gerontologist / nursing). `fromStaff` marks the
+// side; `category` is set by the family (staff replies inherit it). Read/written
+// only within the family member's resident scope. NOT a clinical record.
+model FamilyMessage {
+  id           String          @id @default(cuid())
+  orgId        String
+  residentId   String
+  authorUserId String
+  fromStaff    Boolean
+  category     MessageCategory
+  body         String          @db.VarChar(2000)
+  createdAt    DateTime        @default(now())
+
+  resident Resident @relation(fields: [residentId], references: [id], onDelete: Cascade)
+  author   User     @relation(fields: [authorUserId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, residentId, createdAt])
+  @@map("family_messages")
 }
 
 // A checkpoint within a cycle. `type` is the catalog code (bilingual labels

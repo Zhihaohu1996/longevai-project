@@ -20,6 +20,7 @@ import { assessmentRoutes } from './modules/assessments/assessments.routes.js'
 import { noteRoutes } from './modules/notes/notes.routes.js'
 import { carecycleRoutes } from './modules/carecycle/carecycle.routes.js'
 import { sessionRoutes } from './modules/sessions/sessions.routes.js'
+import { messageRoutes } from './modules/messages/messages.routes.js'
 import { menuRoutes } from './modules/menu/menu.routes.js'
 import { financeRoutes } from './modules/finance/finance.routes.js'
 import { consentRoutes } from './modules/consents/consents.routes.js'
@@ -121,6 +122,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       await v1.register(noteRoutes)
       await v1.register(carecycleRoutes)
       await v1.register(sessionRoutes)
+      await v1.register(messageRoutes)
       await v1.register(menuRoutes)
       await v1.register(financeRoutes)
       await v1.register(consentRoutes)

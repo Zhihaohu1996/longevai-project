@@ -202,6 +202,20 @@ describe('SESSIONS — Module 6 agenda: read/write scope', () => {
   })
 })
 
+describe('MESSAGES — family ↔ care team thread', () => {
+  it('family reads ONLY its own resident thread; the team reads it; kitchen cannot', async () => {
+    expect(await status(cookies.family, 'GET', `/residents/${elenaId}/messages`)).toBe(200)
+    expect(await status(cookies.family, 'GET', `/residents/${miguelId}/messages`)).toBe(403) // not linked → scope
+    expect(await status(cookies.gerontologo, 'GET', `/residents/${elenaId}/messages`)).toBe(200)
+    expect(await status(cookies.chef, 'GET', `/residents/${elenaId}/messages`)).toBe(403)
+  })
+  it('family + coordinator hold message:write; kitchen does not (empty body → 422 proves authz, no row)', async () => {
+    expect(await status(cookies.family, 'POST', `/residents/${elenaId}/messages`, {})).toBe(422)
+    expect(await status(cookies.gerontologo, 'POST', `/residents/${elenaId}/messages`, {})).toBe(422)
+    expect(await status(cookies.chef, 'POST', `/residents/${elenaId}/messages`, {})).toBe(403)
+  })
+})
+
 describe('MENU — the kitchen cross-validator surface', () => {
   it('chef reads the service list (with validation flags) and the catalog, but never writes', async () => {
     const res = await inj(cookies.chef, 'GET', '/menu')

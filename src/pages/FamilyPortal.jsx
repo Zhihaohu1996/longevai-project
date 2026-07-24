@@ -19,6 +19,7 @@ import {
 import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import { useResidents } from '../data/nursing'
+import MessagesPanel from '../components/MessagesPanel'
 import { useResidentWellness } from '../data/wellness'
 
 /* ================================================================
@@ -1003,7 +1004,10 @@ export default function FamilyPortal() {
             )}
 
             {/* ======== SECTION: MESSAGE TEAM ======== */}
-            {activeSection === 'message' && (
+            {activeSection === 'message' && useLive && linkedResident && (
+                <MessagesPanel residentId={linkedResident.id} />
+            )}
+            {activeSection === 'message' && !(useLive && linkedResident) && (
                 <div className="space-y-6">
                     <SectionCard title={t({ es: 'Historial de conversación', en: 'Conversation History' })} icon={MessageCircle} subtitle={t({ es: 'Sus mensajes con el equipo de cuidado', en: 'Your messages with the care team' })}>
                         <div className="space-y-3 max-h-96 overflow-y-auto">
