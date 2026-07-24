@@ -13,6 +13,7 @@ import {
   PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType, MealType,
   IncidentType, IncidentSeverity, IncidentStatus, AssessmentType, NoteArea,
   CareCycleStatus, CareMilestoneType, RestrictionType, DishTexture,
+  FinanceKind, FinanceCategory,
 } from '@prisma/client'
 import { hashPassword } from '../src/modules/auth/password.js'
 import { dateOnlyInTz } from '../src/lib/business-date.js'
@@ -64,6 +65,7 @@ async function main(): Promise<void> {
     { email: 'finanzas@longevai.test', fullName: 'Lic. D. Herrera', role: Role.FINANCE, language: Language.ES },
     // One English-language user so the bilingual path is exercised by default.
     { email: 'family@longevai.test', fullName: 'Jane Morales', role: Role.FAMILY, language: Language.EN },
+    { email: 'residente@longevai.test', fullName: 'Elena Morales', role: Role.RESIDENT, language: Language.ES },
   ]
 
   const users = new Map<Role, string>()
@@ -564,6 +566,56 @@ async function main(): Promise<void> {
     update: {},
     create: { userId: familyUserId, residentId: firstResident, relation: 'daughter' },
   })
+
+  // --- Self-service portal: the RESIDENT user IS Elena (relation 'self') ----
+  const residentUserId = users.get(Role.RESIDENT)!
+  await prisma.residentAccess.upsert({
+    where: { userId_residentId: { userId: residentUserId, residentId: firstResident } },
+    update: {},
+    create: { userId: residentUserId, residentId: firstResident, relation: 'self' },
+  })
+
+  // --- Finance ledger: 6 months of revenue/expense + budgets + occupancy ----
+  // Deterministic demo figures (MXN pesos → BigInt centavos) matching the
+  // Financial Control dashboard's intended numbers. NOT tied to the 3 synthetic
+  // residents — these are facility-level monthly aggregates.
+  const existingFinance = await prisma.financeEntry.count()
+  if (existingFinance === 0) {
+    const pesos = (n: number) => BigInt(Math.round(n * 100)) // → centavos
+    const startOfMonth = (monthsBack: number) => {
+      const d = new Date()
+      return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - monthsBack, 1))
+    }
+    // month 0 = current, gently improving margin over 6 months (oldest → newest).
+    // revenue, [clinical, nutrition, therapy, admin, facilities], [fees,subs,act,other]
+    const plan = [
+      { rev: [168400, 22600, 6200, 4800], exp: [64750, 27750, 22200, 33300, 14000] }, // -5
+      { rev: [170000, 22600, 6200, 5200], exp: [65500, 28200, 22600, 33000, 15200] }, // -4
+      { rev: [172400, 23000, 6400, 5200], exp: [66300, 28800, 23100, 32700, 16500] }, // -3
+      { rev: [174800, 23000, 6600, 5600], exp: [67100, 29400, 23600, 32500, 17900] }, // -2
+      { rev: [176400, 23400, 6600, 5600], exp: [67900, 29900, 23900, 32400, 18700] }, // -1
+      { rev: [168400, 22600, 6200, 4800], exp: [68680, 30300, 24240, 32320, 19460] }, //  0 (current, = mock)
+    ]
+    const REV_CATS = [FinanceCategory.RESIDENT_FEES, FinanceCategory.SUBSIDIES, FinanceCategory.ACTIVITIES, FinanceCategory.OTHER_REVENUE]
+    const EXP_CATS = [FinanceCategory.CLINICAL, FinanceCategory.NUTRITION, FinanceCategory.THERAPY, FinanceCategory.ADMIN, FinanceCategory.FACILITIES]
+    // Monthly department budgets (current-month, held flat across the window).
+    const BUDGETS = [67000, 29000, 24000, 33000, 19000]
+    const financierId = users.get(Role.FINANCE)!
+    const entryRows: Array<{ orgId: string; periodMonth: Date; kind: typeof FinanceKind[keyof typeof FinanceKind]; category: typeof FinanceCategory[keyof typeof FinanceCategory]; amountCentavos: bigint; createdById: string }> = []
+    const budgetRows: Array<{ orgId: string; periodMonth: Date; department: typeof FinanceCategory[keyof typeof FinanceCategory]; amountCentavos: bigint; createdById: string }> = []
+    const periodRows: Array<{ orgId: string; periodMonth: Date; bedsTotal: number; bedsOccupied: number }> = []
+    plan.forEach((p, i) => {
+      const month = startOfMonth(5 - i)
+      REV_CATS.forEach((cat, j) => entryRows.push({ orgId: org.id, periodMonth: month, kind: FinanceKind.REVENUE, category: cat, amountCentavos: pesos(p.rev[j]!), createdById: financierId }))
+      EXP_CATS.forEach((cat, j) => entryRows.push({ orgId: org.id, periodMonth: month, kind: FinanceKind.EXPENSE, category: cat, amountCentavos: pesos(p.exp[j]!), createdById: financierId }))
+      EXP_CATS.forEach((cat, j) => budgetRows.push({ orgId: org.id, periodMonth: month, department: cat, amountCentavos: pesos(BUDGETS[j]!), createdById: financierId }))
+      periodRows.push({ orgId: org.id, periodMonth: month, bedsTotal: 40, bedsOccupied: 37 })
+    })
+    await prisma.financeEntry.createMany({ data: entryRows })
+    await prisma.budget.createMany({ data: budgetRows })
+    await prisma.financePeriod.createMany({ data: periodRows })
+    console.log(`  finance: ${entryRows.length} ledger entries + ${budgetRows.length} budgets + ${periodRows.length} months occupancy`)
+  }
 
   // --- Fixed inputs (versioned master data) --------------------------------
   await prisma.fixedInput.upsert({

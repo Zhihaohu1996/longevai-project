@@ -127,8 +127,9 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // Scoped by RESIDENT_SCOPED_ROLES to their own relative only.
   [Role.FAMILY]: ['resident:read'],
 
-  // Self-service portal.
-  [Role.RESIDENT]: ['resident:read', 'vitals:read'],
+  // Self-service portal: their own wellness + their own 16-week cycle journey.
+  // Resident-scoped (ResidentAccess self-link), so confined to their own record.
+  [Role.RESIDENT]: ['resident:read', 'vitals:read', 'carecycle:read'],
 }
 
 /** Does this role hold this permission? */

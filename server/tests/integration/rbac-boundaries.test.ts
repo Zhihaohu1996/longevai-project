@@ -47,6 +47,8 @@ beforeAll(async () => {
   for (const role of ['owner', 'ceo', 'geriatra', 'gerontologo', 'enfermeria', 'psicologo', 'chef', 'family']) {
     cookies[role] = await login(`${role}@longevai.test`)
   }
+  cookies.finanzas = await login('finanzas@longevai.test')
+  cookies.residente = await login('residente@longevai.test')
 
   const residents = (await inj(cookies.owner, 'GET', '/residents').then((r) => r.json())).data as Array<{ id: string; firstName: string }>
   miguelId = residents.find((r) => r.firstName === 'Miguel')!.id
@@ -252,6 +254,41 @@ describe('ALERT LIFECYCLE — acknowledging must not spawn duplicates', () => {
     const restored = (await inj(cookies.geriatra, 'GET', '/alerts').then((r) => r.json())).data as typeof list
     expect(countFor(restored)).toBe(1)
     expect(restored.find((a) => a.residentId === miguelId && a.ruleCode === target!.ruleCode)!.status).toBe('OPEN')
+  })
+})
+
+describe('FINANCE — the money surface, no clinical access', () => {
+  it('FINANCE reads the derived summary and owns writes; CEO reads only', async () => {
+    const res = await inj(cookies.finanzas, 'GET', '/finance/summary')
+    expect(res.statusCode).toBe(200)
+    const s = res.json() as { months: unknown[]; kpis: { revenue: string } }
+    expect(s.months.length).toBeGreaterThan(0)
+    expect(typeof s.kpis.revenue).toBe('string') // centavos serialized as decimal string
+    expect(await status(cookies.ceo, 'GET', '/finance/summary')).toBe(200)
+    // Write authz: requirePermission runs BEFORE body validation, so an
+    // authorized FINANCE user with a bad body gets 422 while CEO gets 403 —
+    // proving the boundary WITHOUT persisting a row that would skew the demo total.
+    expect(await status(cookies.finanzas, 'POST', '/finance/entries', {})).toBe(422)
+    expect(await status(cookies.ceo, 'POST', '/finance/entries', {})).toBe(403)
+  })
+  it('a clinical role and family cannot read finance; FINANCE cannot read clinical', async () => {
+    expect(await status(cookies.enfermeria, 'GET', '/finance/summary')).toBe(403)
+    expect(await status(cookies.family, 'GET', '/finance/summary')).toBe(403)
+    expect(await status(cookies.finanzas, 'GET', `/residents/${miguelId}/vitals`)).toBe(403)
+    expect(await status(cookies.finanzas, 'GET', '/alerts')).toBe(403)
+  })
+})
+
+describe('RESIDENT — self-service portal, own record only', () => {
+  it('reads their OWN wellness and cycle, but nothing clinical-raw and no other resident', async () => {
+    // The seeded RESIDENT (residente@) is linked to Elena.
+    expect(await status(cookies.residente, 'GET', `/residents/${elenaId}/wellness`)).toBe(200)
+    expect(await status(cookies.residente, 'GET', `/residents/${elenaId}/carecycle`)).toBe(200)
+    // Not another resident (out of scope → 403), and not raw clinical surfaces.
+    expect(await status(cookies.residente, 'GET', `/residents/${miguelId}/wellness`)).toBe(403)
+    expect(await status(cookies.residente, 'GET', `/residents/${elenaId}/report`)).toBe(403)
+    expect(await status(cookies.residente, 'POST', '/copilot/ask', { question: 'x' })).toBe(403)
+    expect(await status(cookies.residente, 'GET', '/finance/summary')).toBe(403)
   })
 })
 

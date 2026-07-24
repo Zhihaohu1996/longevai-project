@@ -10,6 +10,9 @@ import {
     Music, Flower2, BookOpen, Dumbbell, Palette, HandHeart
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { flags } from '../lib/config'
+import { useResidents } from '../data/nursing'
+import PatientSelfPanel from '../components/PatientSelfPanel'
 
 // The logged-in resident (simulated). First person, warm.
 const RESIDENT = { firstName: 'Elena', fullName: 'Elena Rodríguez', room: '101' }
@@ -109,6 +112,10 @@ const KIND_CONFIG = {
 // -- MAIN COMPONENT --
 export default function PatientPortal() {
     const { t, lang } = useLanguage()
+    // Self-scoping: for a RESIDENT token useResidents() returns only themselves.
+    const useLive = flags.api.residents && !flags.demoMode
+    const { residents } = useResidents()
+    const me = useLive ? (residents[0] ?? null) : null
     const [activeSection, setActiveSection] = useState('today')
     const [meds, setMeds] = useState(INITIAL_MEDS)
     const [todayMood, setTodayMood] = useState(null)
@@ -168,15 +175,19 @@ export default function PatientPortal() {
                     meds={meds}
                     pendingMeds={pendingMeds}
                     toggleMed={toggleMed}
+                    firstName={me?.firstName}
                 />
             )}
 
             {activeSection === 'wellbeing' && (
-                <WellbeingSection
-                    t={t}
-                    todayMood={todayMood}
-                    setTodayMood={setTodayMood}
-                />
+                <>
+                    {useLive && <PatientSelfPanel />}
+                    <WellbeingSection
+                        t={t}
+                        todayMood={todayMood}
+                        setTodayMood={setTodayMood}
+                    />
+                </>
             )}
 
             {activeSection === 'meals' && (
@@ -209,7 +220,7 @@ export default function PatientPortal() {
 }
 
 // -- SECTION: TODAY --
-function TodaySection({ t, today, meds, pendingMeds, toggleMed }) {
+function TodaySection({ t, today, meds, pendingMeds, toggleMed, firstName }) {
     return (
         <div className="space-y-6">
             {/* Warm greeting */}
@@ -222,7 +233,7 @@ function TodaySection({ t, today, meds, pendingMeds, toggleMed }) {
                     </div>
                     <div>
                         <h2 className="text-3xl sm:text-4xl font-display font-semibold text-brand-dark">
-                            {t({ es: 'Hola', en: 'Hello' })}, {RESIDENT.firstName}
+                            {t({ es: 'Hola', en: 'Hello' })}, {firstName || RESIDENT.firstName}
                         </h2>
                         <p className="text-lg text-brand-muted mt-1 capitalize">{today}</p>
                         <p className="text-lg text-brand-dark mt-3 max-w-xl">

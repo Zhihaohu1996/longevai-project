@@ -64,6 +64,26 @@ test.describe('real-data dashboards render', () => {
     await expect(panel.getByText(/control glucémico/i).first()).toBeVisible()
   })
 
+  test('Finance: real P&L, margin & budget variance from the ledger', async ({ page }) => {
+    await loginAs(page, 'finanzas@longevai.test')
+    await page.goto('/dashboard/finance')
+    const panel = page.locator('div.glass-card').filter({ hasText: 'Control financiero — datos reales' }).last()
+    await expect(panel).toBeVisible()
+    await expect(panel.getByText(/\$202,000/).first()).toBeVisible()
+    await expect(panel.getByText('13.4%').first()).toBeVisible()
+    await expect(panel.getByText(/\+4\.5%/).first()).toBeVisible() // Nutrition WATCH
+  })
+
+  test('Patient Portal: resident sees their own real wellbeing + 16-week cycle', async ({ page }) => {
+    await loginAs(page, 'residente@longevai.test')
+    await page.goto('/dashboard/patient-portal')
+    await expect(page.getByText(/Hola, Elena|Hello, Elena/).first()).toBeVisible()
+    await page.getByRole('button', { name: /Mi Bienestar|My Wellbeing|Wellbeing/i }).first().click()
+    await expect(page.getByText('Tu bienestar de hoy')).toBeVisible()
+    await expect(page.getByText('Ciclo de 16 semanas — datos reales')).toBeVisible()
+    await expect(page.getByText(/Semana 12/)).toBeVisible()
+  })
+
   test('Chef: real-time inventory traffic light with MRP weekly need', async ({ page }) => {
     await loginAs(page, 'chef@longevai.test')
     await page.goto('/dashboard/chef')
