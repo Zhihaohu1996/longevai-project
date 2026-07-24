@@ -176,6 +176,27 @@ enum DishTexture {
   PUREED
 }
 
+// Finance ledger dimensions (Financial Control dashboard). Money is ALWAYS
+// stored as BigInt centavos (see lib/money.ts) — never a float.
+enum FinanceKind {
+  REVENUE
+  EXPENSE
+}
+
+// Revenue sources + the expense/department categories (the expense codes double
+// as the "department" dimension for budget-vs-actual).
+enum FinanceCategory {
+  RESIDENT_FEES // revenue
+  SUBSIDIES // revenue
+  ACTIVITIES // revenue
+  OTHER_REVENUE // revenue
+  CLINICAL // expense / dept
+  NUTRITION // expense / dept
+  THERAPY // expense / dept
+  ADMIN // expense / dept
+  FACILITIES // expense / dept
+}
+
 // Lifecycle of a resident's 16-week integral care cycle ("Modelo Plenitud").
 enum CareCycleStatus {
   ACTIVE // currently running
@@ -663,6 +684,61 @@ model CareMilestone {
 
   @@index([cycleId, week])
   @@map("care_milestones")
+}
+
+// ---------------------------------------------------------------------------
+// Finance (Financial Control & Efficiency dashboard)
+// ---------------------------------------------------------------------------
+
+// One ledger line: a month's revenue or expense in a category. The P&L, margin,
+// cost-per-resident and revenue/cost breakdowns are all DERIVED by aggregating
+// these — no denormalized totals stored. amountCentavos is BigInt (MXN cents).
+model FinanceEntry {
+  id             String          @id @default(cuid())
+  orgId          String
+  periodMonth    DateTime        @db.Date // first day of the month
+  kind           FinanceKind
+  category       FinanceCategory
+  amountCentavos BigInt
+  note           String?         @db.VarChar(255)
+  createdById    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([orgId, periodMonth])
+  @@map("finance_entries")
+}
+
+// Budgeted amount per department per month — the baseline for budget-vs-actual
+// variance. The expense-side FinanceCategory values are the departments.
+model Budget {
+  id             String          @id @default(cuid())
+  orgId          String
+  periodMonth    DateTime        @db.Date
+  department     FinanceCategory
+  amountCentavos BigInt
+  createdById    String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@unique([orgId, periodMonth, department])
+  @@map("budgets")
+}
+
+// Monthly occupancy — beds available vs occupied. Feeds occupancy % and the
+// cost-per-resident-per-day figure (which the 3 synthetic residents can't
+// produce). Kept separate so the ledger stays purely monetary.
+model FinancePeriod {
+  id           String   @id @default(cuid())
+  orgId        String
+  periodMonth  DateTime @db.Date
+  bedsTotal    Int
+  bedsOccupied Int
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([orgId, periodMonth])
+  @@map("finance_periods")
 }
 
 // ---------------------------------------------------------------------------

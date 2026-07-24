@@ -17,6 +17,8 @@ import {
     Building2, Globe, Pencil, Save
 } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
+import { flags } from '../lib/config'
+import FinancePanel from '../components/FinancePanel'
 
 /* ================================================================
    DISPLAY-LABEL MAPS (logic keys stay primitive; labels resolve at render)
@@ -379,6 +381,7 @@ export default function FinanceDashboard() {
     const totalVariancePct = ((totalActual - totalBudget) / totalBudget * 100).toFixed(1)
 
     const localizedAlerts = FINANCE_ALERTS.map(a => ({ ...a, message: t(a.message), area: t(a.area), time: t(a.time) }))
+    const financeLive = flags.api.finance && !flags.demoMode
 
     return (
         <DashboardShell
@@ -439,6 +442,7 @@ export default function FinanceDashboard() {
             </div>
 
             {/* SECTION: KPI OVERVIEW */}
+            {financeLive && activeSection === 'kpis' && <FinancePanel />}
             {activeSection === 'kpis' && (
                 <div className="space-y-6">
                     <SectionCard title={t({ es: 'Indicadores Clave de Desempeño', en: 'Key Performance Indicators' })} icon={DollarSign} subtitle={t(CURRENT_PERIOD.month) + ' -- ' + t({ es: '6 métricas con tendencias de 6 meses', en: '6 metrics with 6-month trends' })}>
@@ -498,6 +502,7 @@ export default function FinanceDashboard() {
             )}
 
             {/* SECTION: P&L STATEMENT */}
+            {financeLive && activeSection === 'pl' && <FinancePanel />}
             {activeSection === 'pl' && (
                 <div className="space-y-6">
                     <SectionCard title={t({ es: 'Estado de Resultados Mensual', en: 'Monthly P&L Statement' })} icon={BarChart3} subtitle={t({ es: 'Ingresos vs. desglose de costos -- tendencia de 6 meses', en: 'Revenue vs. cost breakdown -- 6-month trend' })}>
@@ -656,6 +661,7 @@ export default function FinanceDashboard() {
             )}
 
             {/* SECTION: BUDGET VS ACTUAL */}
+            {financeLive && activeSection === 'budget' && <FinancePanel />}
             {activeSection === 'budget' && (
                 <div className="space-y-6">
                     <SectionCard title={t({ es: 'Presupuesto vs. Real por Departamento', en: 'Budget vs. Actual by Department' })} icon={Calculator} subtitle={t(CURRENT_PERIOD.month) + ' -- ' + t({ es: 'Variación total', en: 'Total variance' }) + ': ' + (Number(totalVariancePct) > 0 ? '+' : '') + totalVariancePct + '%'}>
