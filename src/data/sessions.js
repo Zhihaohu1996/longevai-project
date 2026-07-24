@@ -12,7 +12,7 @@ export function useTodayAgenda(enabled = true) {
     queryFn: () => api.get('/sessions/today'),
     refetchInterval: 120000,
   })
-  return { sessions: q.data?.data ?? EMPTY, isLoading: q.isLoading, isError: q.isError }
+  return { sessions: q.data?.data ?? EMPTY, timezone: q.data?.timezone ?? null, isLoading: q.isLoading, isError: q.isError }
 }
 
 /** One resident's agenda (yesterday → next N days). */
@@ -22,5 +22,5 @@ export function useResidentSessions(residentId, enabled = true, days = 28) {
     enabled: enabled && !!residentId,
     queryFn: () => api.get(`/residents/${residentId}/sessions?days=${days}`),
   })
-  return { sessions: q.data?.data ?? EMPTY, isLoading: q.isLoading, isError: q.isError }
+  return { sessions: q.data?.data ?? EMPTY, timezone: q.data?.timezone ?? null, isLoading: q.isLoading, isError: q.isError }
 }

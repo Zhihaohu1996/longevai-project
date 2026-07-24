@@ -26,9 +26,11 @@ const STATUS_META = {
  */
 export default function AgendaPanel() {
   const { t, lang } = useLanguage()
-  const { sessions, isLoading, isError } = useTodayAgenda()
+  const { sessions, timezone, isLoading, isError } = useTodayAgenda()
   const locale = lang === 'es' ? 'es-MX' : 'en-US'
-  const timeOf = (iso) => new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
+  // Render times in the FACILITY timezone (org-anchored), not the viewer's — so
+  // a session at 10:00 local always reads 10:00 regardless of who is looking.
+  const timeOf = (iso) => new Date(iso).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', ...(timezone ? { timeZone: timezone } : {}) })
   const done = sessions.filter((s) => s.status === 'COMPLETED').length
 
   return (

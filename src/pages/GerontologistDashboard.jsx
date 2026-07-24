@@ -14,6 +14,7 @@ import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import OverviewPanel from '../components/OverviewPanel'
 import AgendaPanel from '../components/AgendaPanel'
+import { useTodayAgenda } from '../data/sessions'
 import AlertsPanel from '../components/AlertsPanel'
 import { useOverview } from '../data/overview'
 import { useAlertNotifications } from '../data/notifications'
@@ -161,6 +162,7 @@ export default function GerontologistDashboard() {
   const { overview } = useOverview()
   const useLive = flags.api.alerts && !flags.demoMode
   const sessionsLive = flags.api.sessions && !flags.demoMode
+  const { sessions: todayAgenda } = useTodayAgenda(sessionsLive)
   const alertNotifs = useAlertNotifications(useLive)
     const dateLocale = lang === 'es' ? 'es-MX' : 'en-US'
     const [activeSection, setActiveSection] = useState('residents')
@@ -268,7 +270,7 @@ export default function GerontologistDashboard() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
                 <SummaryCard icon={Users} label={t({ es: 'Residentes activos', en: 'Active Residents' })} value={useLive ? overview.residents.total : todayStats.totalResidents} color="text-brand-accent" onClick={() => setActiveSection('residents')} />
                 <SummaryCard icon={AlertTriangle} label={t({ es: 'Alertas críticas', en: 'Critical Alerts' })} value={useLive ? overview.alerts.bySeverity.CRITICAL : todayStats.activeAlerts} color="text-red-500" onClick={() => setActiveSection('alerts')} />
-                <SummaryCard icon={Calendar} label={t({ es: 'Agenda de hoy', en: "Today's Agenda" })} value={todayStats.agendaItems + ' ' + t({ es: 'eventos', en: 'items' })} color="text-brand-primary" onClick={() => setActiveSection('agenda')} />
+                <SummaryCard icon={Calendar} label={t({ es: 'Agenda de hoy', en: "Today's Agenda" })} value={(sessionsLive ? todayAgenda.length : todayStats.agendaItems) + ' ' + t({ es: 'eventos', en: 'items' })} color="text-brand-primary" onClick={() => setActiveSection('agenda')} />
                 <SummaryCard icon={Mail} label={t({ es: 'Reportes pendientes', en: 'Reports Due' })} value={todayStats.reportsDue} color="text-amber-500" onClick={() => setActiveSection('family-reports')} />
             </div>
 

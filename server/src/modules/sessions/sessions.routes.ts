@@ -91,7 +91,9 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
         orderBy: { scheduledAt: 'asc' },
         select: SELECT,
       })
-      return { data: rows.map(toDTO) }
+      // Include the facility timezone so the client renders session TIMES in the
+      // org's zone, not the viewer's browser zone (times are org-anchored).
+      return { data: rows.map(toDTO), timezone: await orgTimezone(user.orgId) }
     },
   )
 
@@ -118,7 +120,8 @@ export async function sessionRoutes(app: FastifyInstance): Promise<void> {
       const data = rows
         .filter((s) => dateOnlyInTz(s.scheduledAt, tz).getTime() === today.getTime())
         .map((s) => ({ ...toDTO(s), residentName: `${s.resident.firstName} ${s.resident.lastName}`, room: s.resident.room }))
-      return { data }
+      // `timezone` lets the client render TIMES in the facility zone (org-anchored).
+      return { data, timezone: tz }
     },
   )
 
