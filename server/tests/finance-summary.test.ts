@@ -13,13 +13,14 @@ const rev = (m: string, cat: FinanceCategory, c: bigint): EntryRow => ({ periodM
 const exp = (m: string, cat: FinanceCategory, c: bigint): EntryRow => ({ periodMonth: M(m), kind: FinanceKind.EXPENSE, category: cat, amountCentavos: c })
 
 describe('varianceStatus bands', () => {
-  it('is NORMAL ≤3%, WATCH 3-5%, ALERT >5% (absolute)', () => {
+  it('escalates ONLY over-budget: WATCH >3%, ALERT >5%; under-budget stays NORMAL', () => {
     expect(varianceStatus(2.5)).toBe('NORMAL')
-    expect(varianceStatus(-3)).toBe('NORMAL')
     expect(varianceStatus(4.5)).toBe('WATCH')
     expect(varianceStatus(5)).toBe('WATCH')
     expect(varianceStatus(5.1)).toBe('ALERT')
-    expect(varianceStatus(-9)).toBe('ALERT')
+    // Under budget is never red/amber — leadership reds only >5% OVER budget.
+    expect(varianceStatus(-3)).toBe('NORMAL')
+    expect(varianceStatus(-9)).toBe('NORMAL')
   })
 })
 

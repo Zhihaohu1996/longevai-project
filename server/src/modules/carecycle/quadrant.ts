@@ -130,11 +130,14 @@ export function computeQuadrant(
     evolution.push({ week, physical: rowOf('physical'), nutritional: rowOf('nutritional'), emotional: rowOf('emotional'), clinical: rowOf('clinical') })
   }
 
-  // Baseline = earliest week WITH data, current = latest ("compared to the
-  // Week-1 baseline" per the doc — or the earliest week actually recorded).
+  // Baseline = the WEEK-1 value specifically (leadership: "compared to the
+  // Week-1 baseline"). If week 1 has no recorded value for a dimension, its
+  // baseline stays null and the delta is suppressed — never silently
+  // substituted with a later week (which would mislabel the "vs Week-1" delta).
+  const week1 = evolution.find((r) => r.week === 1) ?? null
   const dimensions: QuadrantDimension[] = QUADRANT_ORDER.map((key) => {
     const series = evolution.map((r) => r[key]).filter((v): v is number => v !== null)
-    const baseline = series.length ? series[0]! : null
+    const baseline = week1 ? week1[key] : null
     const current = series.length ? series[series.length - 1]! : null
     return {
       key,

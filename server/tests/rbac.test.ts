@@ -164,11 +164,13 @@ describe('staff-only clinical surfaces — the family-safe boundary', () => {
 
 describe('medications — prescribing', () => {
   it('only the prescribing clinicians may write medications', () => {
-    for (const role of [Role.GERONTOLOGIST, Role.GERIATRICIAN, Role.FAMILY_DOCTOR]) {
+    // Leadership pins prescribing to the Geriatrician + Family Doctor.
+    for (const role of [Role.GERIATRICIAN, Role.FAMILY_DOCTOR]) {
       expect(can(role, 'medication:write')).toBe(true)
     }
-    // Nursing administers but does not prescribe; specialists/CEO cannot either.
-    for (const role of [Role.NURSE, Role.PSYCHOLOGIST, Role.NUTRITIONIST, Role.CEO, Role.CHEF]) {
+    // The coordinator (gerontologist) does NOT prescribe; nursing administers but
+    // does not prescribe; specialists/CEO/chef cannot either.
+    for (const role of [Role.GERONTOLOGIST, Role.NURSE, Role.PSYCHOLOGIST, Role.NUTRITIONIST, Role.CEO, Role.CHEF]) {
       expect(can(role, 'medication:write')).toBe(false)
     }
   })

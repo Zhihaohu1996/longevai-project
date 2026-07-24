@@ -12,14 +12,13 @@ import { CareMilestoneType } from '@prisma/client'
 export type Bilingual = { es: string; en: string }
 
 // ---------------------------------------------------------------------------
-// Phases — the four process phases of the "Modelo Plenitud" from the LongevAI
-// System Architecture reference (Process Flow — Resident Lifecycle):
-//   P1 Intake & Profiling (wk1) + P2 Planning & Activation (wk1-2)
-//   P3 Weekly Monitoring Loop (wk2-15) — split here at the Week-8 mid-cycle
-//      pivot, since the methodology re-orients the plan at Week 8
-//   P4 Reporting, Evaluation & Closure (wk16)
-// The Week-8 and Week-16 evaluations are MILESTONES within these phases, not
-// phase boundaries of their own (see MILESTONE_CATALOG).
+// Phases — the FOUR NAMED process phases of the "Modelo Plenitud", verbatim from
+// the LongevAI System Architecture reference (Process Flow — Resident Lifecycle):
+//   P1 Intake & Profiling · P2 Planning & Activation ·
+//   P3 Weekly Monitoring Loop · P4 Reporting, Evaluation & Closure.
+// The Week-8 mid-cycle re-orientation and the Week-16 closure are MILESTONES
+// within these phases (see MILESTONE_CATALOG), NOT phases of their own — so the
+// phase set stays exactly leadership's four, never an invented extra phase.
 // ---------------------------------------------------------------------------
 export type CyclePhase = {
   index: number
@@ -31,8 +30,8 @@ export type CyclePhase = {
 
 const PHASES: CyclePhase[] = [
   { index: 1, key: 'INTAKE', startWeek: 1, endWeek: 2, label: { es: 'Ingreso y perfilamiento', en: 'Intake & profiling' } },
-  { index: 2, key: 'MONITORING', startWeek: 3, endWeek: 8, label: { es: 'Monitoreo semanal', en: 'Weekly monitoring' } },
-  { index: 3, key: 'REORIENTATION', startWeek: 9, endWeek: 15, label: { es: 'Plan reorientado', en: 'Reoriented plan' } },
+  { index: 2, key: 'PLANNING', startWeek: 3, endWeek: 4, label: { es: 'Planeación y activación', en: 'Planning & activation' } },
+  { index: 3, key: 'MONITORING', startWeek: 5, endWeek: 15, label: { es: 'Monitoreo semanal', en: 'Weekly monitoring loop' } },
   { index: 4, key: 'CLOSURE', startWeek: 16, endWeek: 16, label: { es: 'Reporte y cierre', en: 'Reporting & closure' } },
 ]
 

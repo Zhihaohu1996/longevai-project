@@ -417,7 +417,7 @@ const STATUS_META = {
 const SEVERITY_STYLE = {
     critical: { icon: AlertCircle, color: 'text-red-600', bg: 'bg-red-500/10', border: 'border-red-500/20', badge: 'bg-red-500/10 text-red-700 border border-red-500/20' },
     warning: { icon: AlertTriangle, color: 'text-amber-600', bg: 'bg-amber-500/10', border: 'border-amber-500/20', badge: 'bg-amber-500/10 text-amber-700 border border-amber-500/20' },
-    info: { icon: Info, color: 'text-blue-600', bg: 'bg-blue-500/10', border: 'border-blue-500/20', badge: 'bg-blue-500/10 text-blue-700 border border-blue-500/20' },
+    info: { icon: Info, color: 'text-emerald-600', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', badge: 'bg-emerald-500/10 text-emerald-700 border border-emerald-500/20' },
     moderate: { icon: AlertTriangle, color: 'text-amber-600', bg: 'bg-amber-500/10', border: 'border-amber-500/20', badge: 'bg-amber-500/10 text-amber-700 border border-amber-500/20' },
     minor: { icon: Info, color: 'text-emerald-600', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', badge: 'bg-emerald-500/10 text-emerald-700 border border-emerald-500/20' },
 }
@@ -425,7 +425,7 @@ const SEVERITY_STYLE = {
 const FLAG_STYLE = {
     critical: { color: 'text-red-600', bg: 'bg-red-500/10', border: 'border-red-500/20', icon: ShieldAlert },
     warning: { color: 'text-amber-600', bg: 'bg-amber-500/10', border: 'border-amber-500/20', icon: AlertTriangle },
-    info: { color: 'text-blue-600', bg: 'bg-blue-500/10', border: 'border-blue-500/20', icon: Info },
+    info: { color: 'text-emerald-600', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', icon: Info },
 }
 
 const MED_TYPE_STYLE = {
@@ -439,7 +439,7 @@ const MED_TYPE_STYLE = {
 // Display labels for values that also serve as logic keys (never mutate the keys themselves)
 const SEVERITY_LABELS = {
     critical: { es: 'Crítico', en: 'Critical' },
-    warning: { es: 'Advertencia', en: 'Warning' },
+    warning: { es: 'Vigilar', en: 'Watch' },
     info: { es: 'Info', en: 'Info' },
     moderate: { es: 'Moderado', en: 'Moderate' },
     minor: { es: 'Menor', en: 'Minor' },

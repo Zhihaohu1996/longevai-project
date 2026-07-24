@@ -12,10 +12,11 @@ import { useAlerts, useAcknowledgeAlert, useEvaluateResident } from '../data/ale
  * other migrated sections are gated.
  */
 
+// Leadership's alert traffic-light: green (info) / yellow (watch) / red (critical).
 const SEVERITY = {
   CRITICAL: { Icon: ShieldAlert, badge: 'bg-red-50 text-red-700 border-red-200', bar: 'bg-red-500', label: { es: 'Crítica', en: 'Critical' } },
-  WARNING: { Icon: AlertTriangle, badge: 'bg-amber-50 text-amber-700 border-amber-200', bar: 'bg-amber-500', label: { es: 'Advertencia', en: 'Warning' } },
-  INFO: { Icon: Info, badge: 'bg-sky-50 text-sky-700 border-sky-200', bar: 'bg-sky-500', label: { es: 'Información', en: 'Info' } },
+  WARNING: { Icon: AlertTriangle, badge: 'bg-amber-50 text-amber-700 border-amber-200', bar: 'bg-amber-500', label: { es: 'Vigilar', en: 'Watch' } },
+  INFO: { Icon: Info, badge: 'bg-emerald-50 text-emerald-700 border-emerald-200', bar: 'bg-emerald-500', label: { es: 'Información', en: 'Info' } },
 }
 
 const STATUS_LABEL = {

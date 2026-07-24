@@ -64,7 +64,7 @@ const TIMELINE_COLORS = {
   critical: 'bg-rose-500 border-rose-500',
   warning: 'bg-amber-500 border-amber-500',
   success: 'bg-green-500 border-green-500',
-  info: 'bg-blue-500 border-blue-500',
+  info: 'bg-emerald-500 border-emerald-500',
 }
 
 export default function ExecutiveDashboard({ onOpenCopilot }) {

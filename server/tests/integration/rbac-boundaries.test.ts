@@ -154,6 +154,12 @@ describe('GERIATRICIAN — clinical authority, not an admin', () => {
   })
 })
 
+describe('GERONTOLOGIST — coordinator, not a prescriber', () => {
+  it('cannot write a medication — prescribing is pinned to Geriatrician + Family Doctor', async () => {
+    expect(await status(cookies.gerontologo, 'POST', `/residents/${miguelId}/medications`, { code: 'X', name: 'X', doseMg: 1, frequencyPerDay: 1 })).toBe(403)
+  })
+})
+
 describe('CARECYCLE — the 16-week cycle read surface', () => {
   it('a clinical role reads the derived cycle for a resident', async () => {
     const res = await inj(cookies.geriatra, 'GET', `/residents/${miguelId}/carecycle`)

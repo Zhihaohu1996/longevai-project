@@ -41,10 +41,11 @@ describe('phaseForWeek — the 4 Modelo Plenitud process phases', () => {
   it('maps weeks to the leadership-doc phases', () => {
     expect(phaseForWeek(1).key).toBe('INTAKE')
     expect(phaseForWeek(2).key).toBe('INTAKE')
-    expect(phaseForWeek(3).key).toBe('MONITORING')
+    expect(phaseForWeek(3).key).toBe('PLANNING')
+    expect(phaseForWeek(4).key).toBe('PLANNING')
+    expect(phaseForWeek(5).key).toBe('MONITORING')
     expect(phaseForWeek(8).key).toBe('MONITORING') // the Week-8 midpoint is inside monitoring
-    expect(phaseForWeek(9).key).toBe('REORIENTATION')
-    expect(phaseForWeek(15).key).toBe('REORIENTATION')
+    expect(phaseForWeek(15).key).toBe('MONITORING')
     expect(phaseForWeek(16).key).toBe('CLOSURE')
   })
 })

@@ -113,7 +113,7 @@ const STATUS_CONFIG = {
 const SEVERITY_CONFIG = {
     critical: { icon: AlertCircle, color: 'text-red-600', bg: 'bg-red-500/10', border: 'border-red-500/20' },
     warning: { icon: AlertTriangle, color: 'text-amber-600', bg: 'bg-amber-500/10', border: 'border-amber-500/20' },
-    info: { icon: Info, color: 'text-blue-600', bg: 'bg-blue-500/10', border: 'border-blue-500/20' },
+    info: { icon: Info, color: 'text-emerald-600', bg: 'bg-emerald-500/10', border: 'border-emerald-500/20' },
 }
 
 const REPORT_STATUS = {

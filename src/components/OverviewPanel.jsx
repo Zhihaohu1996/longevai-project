@@ -13,8 +13,8 @@ const RISK_DOT = { RED: 'bg-red-500', YELLOW: 'bg-amber-500', GREEN: 'bg-emerald
 
 const SEV = {
   CRITICAL: { chip: 'bg-red-50 text-red-700 border-red-200', label: { es: 'Crítica', en: 'Critical' } },
-  WARNING: { chip: 'bg-amber-50 text-amber-700 border-amber-200', label: { es: 'Advertencia', en: 'Warning' } },
-  INFO: { chip: 'bg-sky-50 text-sky-700 border-sky-200', label: { es: 'Info', en: 'Info' } },
+  WARNING: { chip: 'bg-amber-50 text-amber-700 border-amber-200', label: { es: 'Vigilar', en: 'Watch' } },
+  INFO: { chip: 'bg-emerald-50 text-emerald-700 border-emerald-200', label: { es: 'Info', en: 'Info' } },
 }
 
 function Tile({ icon: Icon, value, label, tone }) {

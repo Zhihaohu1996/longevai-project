@@ -16,7 +16,7 @@ import { useResidentPicker } from '../data/useResidentPicker'
 const SEVERITY_STYLE = {
   CRITICAL: 'bg-red-500/10 border-red-500/30 text-red-700',
   WARNING: 'bg-amber-500/10 border-amber-500/30 text-amber-700',
-  INFO: 'bg-sky-500/10 border-sky-500/30 text-sky-700',
+  INFO: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700',
 }
 const INCIDENT_TYPE_LABEL = {
   FALL: { es: 'Caída', en: 'Fall' },

@@ -57,8 +57,8 @@ const MEAL = {
 }
 const SEV = {
   CRITICAL: { Icon: ShieldAlert, cls: 'text-red-700 bg-red-50 border-red-200', label: { es: 'Crítica', en: 'Critical' } },
-  WARNING: { Icon: AlertTriangle, cls: 'text-amber-700 bg-amber-50 border-amber-200', label: { es: 'Advertencia', en: 'Warning' } },
-  INFO: { Icon: Info, cls: 'text-sky-700 bg-sky-50 border-sky-200', label: { es: 'Información', en: 'Info' } },
+  WARNING: { Icon: AlertTriangle, cls: 'text-amber-700 bg-amber-50 border-amber-200', label: { es: 'Vigilar', en: 'Watch' } },
+  INFO: { Icon: Info, cls: 'text-emerald-700 bg-emerald-50 border-emerald-200', label: { es: 'Información', en: 'Info' } },
 }
 
 function Section({ title, children }) {

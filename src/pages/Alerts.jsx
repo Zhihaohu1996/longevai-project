@@ -36,7 +36,7 @@ export default function Alerts() {
     },
     {
       id: 5, type: 'warning', title: t({ es: 'Adherencia dietética por debajo del umbral', en: 'Dietary adherence below threshold' }),
-      desc: t({ es: '6 residentes por debajo del 70% de adherencia esta semana: Elena M., Dolores A., Enrique S., Isabel P., Teresa F., Raúl C.', en: '6 residents below 70% adherence this week: Elena M., Dolores A., Enrique S., Isabel P., Teresa F., Raúl C.' }),
+      desc: t({ es: '6 residentes por debajo del 80% de adherencia esta semana: Elena M., Dolores A., Enrique S., Isabel P., Teresa F., Raúl C.', en: '6 residents below 80% adherence this week: Elena M., Dolores A., Enrique S., Isabel P., Teresa F., Raúl C.' }),
       time: t({ es: '10:00 AM · Hoy', en: '10:00 AM · Today' }), resident: t({ es: 'Múltiple', en: 'Multiple' }), room: null,
       assignee: 'Lic. L. Castillo', icon: Pill,
       actions: [t({ es: 'Revisar planes de menú', en: 'Review menu plans' }), t({ es: 'Consultas individuales', en: 'Individual consultations' })],
@@ -64,14 +64,14 @@ export default function Alerts() {
       ringColor: 'ring-rose-500/20'
     },
     warning: {
-      label: t({ es: 'Advertencia', en: 'Warning' }), bg: 'bg-amber-500/10', border: 'border-amber-500/20', text: 'text-amber-600',
+      label: t({ es: 'Vigilar', en: 'Watch' }), bg: 'bg-amber-500/10', border: 'border-amber-500/20', text: 'text-amber-600',
       badgeBg: 'bg-amber-500/10 text-amber-700 border border-amber-500/20', iconBg: 'bg-amber-500/15', iconColor: 'text-amber-600',
       ringColor: 'ring-amber-500/20'
     },
     info: {
-      label: t({ es: 'Información', en: 'Info' }), bg: 'bg-blue-500/10', border: 'border-blue-500/20', text: 'text-blue-600',
-      badgeBg: 'bg-blue-500/10 text-blue-700 border border-blue-500/20', iconBg: 'bg-blue-500/15', iconColor: 'text-blue-600',
-      ringColor: 'ring-blue-500/20'
+      label: t({ es: 'Información', en: 'Info' }), bg: 'bg-emerald-500/10', border: 'border-emerald-500/20', text: 'text-emerald-600',
+      badgeBg: 'bg-emerald-500/10 text-emerald-700 border border-emerald-500/20', iconBg: 'bg-emerald-500/15', iconColor: 'text-emerald-600',
+      ringColor: 'ring-emerald-500/20'
     },
   }
   const [filter, setFilter] = useState('all')
@@ -93,8 +93,8 @@ export default function Alerts() {
         {[
           { key: 'all', label: t({ es: 'Todas las Alertas', en: 'All Alerts' }), color: 'from-slate-500 to-slate-600', count: counts.all },
           { key: 'critical', label: t({ es: 'Crítico', en: 'Critical' }), color: 'from-rose-500 to-rose-600', count: counts.critical },
-          { key: 'warning', label: t({ es: 'Advertencia', en: 'Warning' }), color: 'from-amber-500 to-amber-600', count: counts.warning },
-          { key: 'info', label: t({ es: 'Información', en: 'Info' }), color: 'from-blue-500 to-blue-600', count: counts.info },
+          { key: 'warning', label: t({ es: 'Vigilar', en: 'Watch' }), color: 'from-amber-500 to-amber-600', count: counts.warning },
+          { key: 'info', label: t({ es: 'Información', en: 'Info' }), color: 'from-emerald-500 to-emerald-600', count: counts.info },
         ].map(item => (
           <button
             key={item.key}

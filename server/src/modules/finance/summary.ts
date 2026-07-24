@@ -23,12 +23,14 @@ export const EXPENSE_CATEGORIES: FinanceCategory[] = [
   FinanceCategory.FACILITIES,
 ]
 
-// Budget-variance status bands (leadership doc: Normal ≤3% / Watch 3-5% / Alert >5%).
+// Budget-variance status. Leadership reds a department ONLY when it is OVER
+// budget by >5% ("Variance highlighted in RED if >5% over budget"); spending
+// UNDER budget is never escalated. The >3% WATCH is our own early-warning tier
+// (leadership pins only the >5% red line), applied to the over-budget direction.
 export function varianceStatus(variancePct: number): 'NORMAL' | 'WATCH' | 'ALERT' {
-  const abs = Math.abs(variancePct)
-  if (abs <= 3) return 'NORMAL'
-  if (abs <= 5) return 'WATCH'
-  return 'ALERT'
+  if (variancePct > 5) return 'ALERT'
+  if (variancePct > 3) return 'WATCH'
+  return 'NORMAL'
 }
 
 export type EntryRow = { periodMonth: Date; kind: FinanceKind; category: FinanceCategory; amountCentavos: bigint }

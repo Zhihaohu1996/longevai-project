@@ -301,11 +301,12 @@ const fmt = (val, format) => {
     return val
 }
 
+// Leadership: a department is RED only when OVER budget by >5% (under-budget is
+// never escalated). Bands key off the SIGNED variance, not its absolute value.
 const varianceStatus = (pct) => {
-    const abs = Math.abs(pct)
-    if (abs <= 3) return { label: { es: 'Normal', en: 'Normal' }, color: 'emerald', bg: 'bg-emerald-500/10 text-emerald-700 border border-emerald-500/20' }
-    if (abs <= 5) return { label: { es: 'Vigilancia', en: 'Watch' }, color: 'amber', bg: 'bg-amber-500/10 text-amber-700 border border-amber-500/20' }
-    return { label: { es: 'Alerta', en: 'Alert' }, color: 'red', bg: 'bg-red-500/10 text-red-700 border border-red-500/20' }
+    if (pct > 5) return { label: { es: 'Alerta', en: 'Alert' }, color: 'red', bg: 'bg-red-500/10 text-red-700 border border-red-500/20' }
+    if (pct > 3) return { label: { es: 'Vigilancia', en: 'Watch' }, color: 'amber', bg: 'bg-amber-500/10 text-amber-700 border border-amber-500/20' }
+    return { label: { es: 'Normal', en: 'Normal' }, color: 'emerald', bg: 'bg-emerald-500/10 text-emerald-700 border border-emerald-500/20' }
 }
 
 const avgResidentCost = (RESIDENT_COST_COMPARISON.reduce((s, r) => s + r.dailyCost, 0) / RESIDENT_COST_COMPARISON.length).toFixed(2)
@@ -690,7 +691,7 @@ export default function FinanceDashboard() {
                                 const status = varianceStatus(dept.variance)
                                 const DeptIcon = dept.icon
                                 return (
-                                    <div key={i} onClick={() => setSelectedDept(dept)} className={`p-4 rounded-2xl border glass-hover cursor-pointer ${Math.abs(dept.variance) > 5 ? 'border-red-500/20 bg-red-500/10' : Math.abs(dept.variance) > 3 ? 'border-amber-500/20 bg-amber-500/10' : 'border-white/60 bg-white/40'}`}>
+                                    <div key={i} onClick={() => setSelectedDept(dept)} className={`p-4 rounded-2xl border glass-hover cursor-pointer ${dept.variance > 5 ? 'border-red-500/20 bg-red-500/10' : dept.variance > 3 ? 'border-amber-500/20 bg-amber-500/10' : 'border-white/60 bg-white/40'}`}>
                                         <div className="flex items-center gap-3">
                                             <DeptIcon className="w-5 h-5 text-brand-muted flex-shrink-0" />
                                             <div className="flex-1 min-w-0">

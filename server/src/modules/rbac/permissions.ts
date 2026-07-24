@@ -98,9 +98,11 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // Reads org-wide aggregates + cross-role alerts. Deliberately read-only.
   [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'medication:read', 'incident:read', 'assessment:read', 'note:read', 'carecycle:read', 'menu:read', 'report:read', 'copilot:ask', 'consent:read', 'finance:read', 'audit:read'],
 
-  // Coordinates the whole care team — owns admissions, so captures consent and
-  // may adjust the medication plan. Every clinical role may add team notes.
-  [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write', 'consent:write', 'medication:write', 'note:write', 'carecycle:write', 'menu:write'],
+  // Coordinates the whole care team — owns admissions (captures consent), the
+  // agenda and the care cycle, and may add team notes. Prescribing is NOT a
+  // coordinator right: leadership pins medication authority to the Geriatrician
+  // and Family Doctor, so no medication:write here.
+  [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write', 'consent:write', 'note:write', 'carecycle:write', 'menu:write'],
 
   // Deepest clinical authority — prescribes; produces the 16-week cycle report.
   [Role.GERIATRICIAN]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write', 'medication:write', 'note:write', 'carecycle:write'],

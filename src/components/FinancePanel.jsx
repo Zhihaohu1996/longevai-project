@@ -28,7 +28,7 @@ const STATUS_LABEL = {
   WATCH: { es: 'Vigilar', en: 'Watch' },
   ALERT: { es: 'Alerta', en: 'Alert' },
 }
-const MARGIN_TARGET = 15 // % operating margin (leadership KPI)
+const MARGIN_TARGET = 15 // % operating-margin target (our default — leadership pins no numeric margin)
 const TOOLTIP_STYLE = { fontSize: 12, background: 'rgba(255,255,255,0.95)', border: '1px solid rgba(255,255,255,0.7)', borderRadius: 12 }
 
 function DeltaChip({ delta, suffix, lang }) {

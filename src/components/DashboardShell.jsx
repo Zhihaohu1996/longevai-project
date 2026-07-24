@@ -552,7 +552,7 @@ export default function DashboardShell({ roleId, roleTag, title, tagline, childr
                                         ) : (
                                             activeNotifications.map(n => {
                                                 const severityIcons = { critical: AlertCircle, warning: AlertTriangle, info: Info }
-                                                const severityColors = { critical: 'text-red-600 bg-red-500/10', warning: 'text-amber-600 bg-amber-500/10', info: 'text-blue-600 bg-blue-500/10' }
+                                                const severityColors = { critical: 'text-red-600 bg-red-500/10', warning: 'text-amber-600 bg-amber-500/10', info: 'text-emerald-600 bg-emerald-500/10' }
                                                 const NIcon = severityIcons[n.severity] || Info
                                                 const nColor = severityColors[n.severity] || severityColors.info
                                                 return (

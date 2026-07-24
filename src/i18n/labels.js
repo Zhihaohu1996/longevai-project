@@ -15,10 +15,11 @@ export const AREA_LABEL = {
   GENERAL: { es: 'General', en: 'General' },
 }
 
-// AlertSeverity.
+// AlertSeverity. Leadership pins the traffic-light wording green(info)/
+// yellow(watch)/red(critical) — the middle tier is "Watch/Vigilar", not "Warning".
 export const SEVERITY_LABEL = {
   CRITICAL: { es: 'Crítica', en: 'Critical' },
-  WARNING: { es: 'Advertencia', en: 'Warning' },
+  WARNING: { es: 'Vigilar', en: 'Watch' },
   INFO: { es: 'Informativa', en: 'Info' },
 }
 
