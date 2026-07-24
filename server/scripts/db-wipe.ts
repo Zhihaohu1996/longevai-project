@@ -36,6 +36,7 @@ const TABLES = [
   'sessions',
   'family_messages',
   'visit_requests',
+  'media_assets',
   'menu_entries',
   'dietary_restrictions',
   'dishes',

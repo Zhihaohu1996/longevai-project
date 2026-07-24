@@ -22,6 +22,7 @@ import { carecycleRoutes } from './modules/carecycle/carecycle.routes.js'
 import { sessionRoutes } from './modules/sessions/sessions.routes.js'
 import { messageRoutes } from './modules/messages/messages.routes.js'
 import { visitRoutes } from './modules/visits/visits.routes.js'
+import { mediaRoutes } from './modules/media/media.routes.js'
 import { menuRoutes } from './modules/menu/menu.routes.js'
 import { financeRoutes } from './modules/finance/finance.routes.js'
 import { consentRoutes } from './modules/consents/consents.routes.js'
@@ -125,6 +126,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       await v1.register(sessionRoutes)
       await v1.register(messageRoutes)
       await v1.register(visitRoutes)
+      await v1.register(mediaRoutes)
       await v1.register(menuRoutes)
       await v1.register(financeRoutes)
       await v1.register(consentRoutes)

@@ -21,6 +21,7 @@ import { flags } from '../lib/config'
 import { useResidents } from '../data/nursing'
 import MessagesPanel from '../components/MessagesPanel'
 import VisitsPanel from '../components/VisitsPanel'
+import MomentsGalleryPanel from '../components/MomentsGalleryPanel'
 import { useResidentWellness } from '../data/wellness'
 
 /* ================================================================
@@ -855,7 +856,10 @@ export default function FamilyPortal() {
             )}
 
             {/* ======== SECTION: MOMENTS GALLERY ======== */}
-            {activeSection === 'gallery' && (
+            {activeSection === 'gallery' && useLive && linkedResident && (
+                <MomentsGalleryPanel residentId={linkedResident.id} />
+            )}
+            {activeSection === 'gallery' && !(useLive && linkedResident) && (
                 <div className="space-y-6">
                     <div className="glass-card p-4">
                         <div className="flex items-center gap-3 flex-wrap">

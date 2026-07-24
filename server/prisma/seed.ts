@@ -13,7 +13,7 @@ import {
   PrismaClient, Role, Language, RiskLevel, VitalType, ConsentType, MealType,
   IncidentType, IncidentSeverity, IncidentStatus, AssessmentType, NoteArea,
   CareCycleStatus, CareMilestoneType, RestrictionType, DishTexture,
-  FinanceKind, FinanceCategory, SessionType, SessionStatus, MessageCategory, VisitStatus,
+  FinanceKind, FinanceCategory, SessionType, SessionStatus, MessageCategory, VisitStatus, MediaCategory,
 } from '@prisma/client'
 import { hashPassword } from '../src/modules/auth/password.js'
 import { dateOnlyInTz } from '../src/lib/business-date.js'
@@ -522,6 +522,31 @@ async function main(): Promise<void> {
       ],
     })
     console.log('  visit requests: 2 (Elena)')
+  }
+
+  // --- Family Portal moments gallery (SYNTHETIC: no real photos) -------------
+  const existingMedia = await prisma.mediaAsset.count()
+  if (existingMedia === 0) {
+    const elenaId = createdResidents[0]!
+    const gerontoU = users.get(Role.GERONTOLOGIST)!
+    const nurseU = users.get(Role.NURSE)!
+    const ago = (n: number, h: number) => {
+      const d = new Date()
+      d.setUTCDate(d.getUTCDate() - n)
+      d.setUTCHours(h, 0, 0, 0)
+      return d
+    }
+    await prisma.mediaAsset.createMany({
+      data: [
+        { orgId: org.id, residentId: elenaId, category: MediaCategory.MUSIC, caption: 'Elena cantó en la sesión de música de la mañana — se le veía radiante.', takenAt: ago(1, 16), uploadedById: gerontoU },
+        { orgId: org.id, residentId: elenaId, category: MediaCategory.GARDEN, caption: 'Una mañana en el club de jardinería; plantó albahaca con mucho cariño.', takenAt: ago(3, 15), uploadedById: nurseU },
+        { orgId: org.id, residentId: elenaId, category: MediaCategory.MEAL, caption: 'Disfrutó un almuerzo nuevo de proteína vegetal y le encantó.', takenAt: ago(4, 14), uploadedById: nurseU },
+        { orgId: org.id, residentId: elenaId, category: MediaCategory.ACTIVITY, caption: 'Grupo de lectura del martes — compartió un poema que escribió de joven.', takenAt: ago(6, 17), uploadedById: gerontoU },
+        { orgId: org.id, residentId: elenaId, category: MediaCategory.THERAPY, caption: 'Avances en su rutina de movilidad; cada vez más firme al caminar.', takenAt: ago(8, 18), uploadedById: nurseU },
+        { orgId: org.id, residentId: elenaId, category: MediaCategory.CELEBRATION, caption: 'Celebración del cumpleaños de una compañera — Elena hizo la porra.', takenAt: ago(11, 16), uploadedById: gerontoU },
+      ],
+    })
+    console.log('  moments gallery: 6 (Elena)')
   }
 
   // --- Smart kitchen (Module 7): dish catalog + restrictions + today's menu -

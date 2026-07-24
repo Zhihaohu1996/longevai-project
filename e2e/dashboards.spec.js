@@ -123,6 +123,15 @@ test.describe('real-data dashboards render', () => {
     await expect(panel.getByText(/Los esperamos/).first()).toBeVisible()
   })
 
+  test('Family: real moments gallery (team-curated, synthetic)', async ({ page }) => {
+    await loginAs(page, 'family@longevai.test')
+    await page.getByRole('button', { name: /Galería de Momentos|Moments Gallery/i }).first().click()
+    const panel = page.locator('div.glass-card').filter({ hasText: 'Galería de momentos — datos reales' }).last()
+    await expect(panel).toBeVisible()
+    // A seeded curated moment caption is on the wall.
+    await expect(panel.getByText(/sesión de música|club de jardinería/).first()).toBeVisible()
+  })
+
   test('Chef: real-time inventory traffic light with MRP weekly need', async ({ page }) => {
     await loginAs(page, 'chef@longevai.test')
     await page.goto('/dashboard/chef')

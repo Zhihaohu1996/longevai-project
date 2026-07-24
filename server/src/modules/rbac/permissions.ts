@@ -64,6 +64,11 @@ export const PERMISSIONS = [
   'visit:read',
   'visit:write',
 
+  // Family Portal "Moments Gallery" — read a resident's moments; write = the care
+  // team curates a moment (team-curated per leadership; family reads only).
+  'media:read',
+  'media:write',
+
   // Smart kitchen (Module 7): the dish catalog, dietary restrictions and the
   // cross-validated menu matrix. The CHEF holds menu:read — the kitchen MUST
   // see the allergen flags — while menu:write (design menus, capture
@@ -104,20 +109,20 @@ export const RESIDENT_SCOPED_ROLES: ReadonlySet<Role> = new Set([Role.FAMILY, Ro
 // Alerts are the cross-role backbone: every clinical reader sees them, so a
 // conflict raised in one discipline surfaces on the others' panels. Meal-intake
 // reads travel with the clinical context too (low intake drives conflicts).
-const CLINICAL_READER: Permission[] = ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'medication:read', 'incident:read', 'assessment:read', 'note:read', 'carecycle:read', 'session:read', 'message:read', 'visit:read', 'menu:read', 'report:read', 'copilot:ask', 'consent:read']
+const CLINICAL_READER: Permission[] = ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'medication:read', 'incident:read', 'assessment:read', 'note:read', 'carecycle:read', 'session:read', 'message:read', 'visit:read', 'media:read', 'menu:read', 'report:read', 'copilot:ask', 'consent:read']
 
 const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   // Bootstrap/admin. The only role that may create staff accounts.
   [Role.OWNER]: [...PERMISSIONS],
 
   // Reads org-wide aggregates + cross-role alerts. Deliberately read-only.
-  [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'medication:read', 'incident:read', 'assessment:read', 'note:read', 'carecycle:read', 'session:read', 'message:read', 'visit:read', 'menu:read', 'report:read', 'copilot:ask', 'consent:read', 'finance:read', 'audit:read'],
+  [Role.CEO]: ['org:read', 'resident:read', 'vitals:read', 'alert:read', 'meal:read', 'medication:read', 'incident:read', 'assessment:read', 'note:read', 'carecycle:read', 'session:read', 'message:read', 'visit:read', 'media:read', 'menu:read', 'report:read', 'copilot:ask', 'consent:read', 'finance:read', 'audit:read'],
 
   // Coordinates the whole care team — owns admissions (captures consent), the
   // agenda and the care cycle, and may add team notes. Prescribing is NOT a
   // coordinator right: leadership pins medication authority to the Geriatrician
   // and Family Doctor, so no medication:write here.
-  [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write', 'consent:write', 'note:write', 'carecycle:write', 'session:write', 'menu:write', 'message:write', 'visit:write'],
+  [Role.GERONTOLOGIST]: [...CLINICAL_READER, 'resident:write', 'resident:create', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write', 'consent:write', 'note:write', 'carecycle:write', 'session:write', 'menu:write', 'message:write', 'visit:write', 'media:write'],
 
   // Deepest clinical authority — prescribes; produces the 16-week cycle report.
   [Role.GERIATRICIAN]: [...CLINICAL_READER, 'resident:write', 'vitals:write', 'alert:write', 'incident:write', 'assessment:write', 'medication:write', 'note:write', 'carecycle:write', 'session:write'],
@@ -138,13 +143,14 @@ const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
 
   // Highest-frequency data entry point: vitals, meals, incidents. May raise and
   // acknowledge alerts, and log team notes.
-  [Role.NURSE]: [...CLINICAL_READER, 'vitals:write', 'meal:write', 'alert:write', 'incident:write', 'note:write', 'session:write', 'message:write', 'visit:write'],
+  [Role.NURSE]: [...CLINICAL_READER, 'vitals:write', 'meal:write', 'alert:write', 'incident:write', 'note:write', 'session:write', 'message:write', 'visit:write', 'media:write'],
 
   [Role.FINANCE]: ['org:read', 'finance:read', 'finance:write'],
 
   // Scoped by RESIDENT_SCOPED_ROLES to their own relative only. May message the
-  // care team + request visits for their relative (the team confirms).
-  [Role.FAMILY]: ['resident:read', 'message:read', 'message:write', 'visit:read', 'visit:write'],
+  // care team, request visits, and view the moments gallery (team-curated, so no
+  // media:write) for their relative.
+  [Role.FAMILY]: ['resident:read', 'message:read', 'message:write', 'visit:read', 'visit:write', 'media:read'],
 
   // Self-service portal: their own wellness + their own 16-week cycle journey.
   // Resident-scoped (ResidentAccess self-link), so confined to their own record.

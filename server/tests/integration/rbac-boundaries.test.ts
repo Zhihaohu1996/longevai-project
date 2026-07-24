@@ -234,6 +234,19 @@ describe('VISITS — family visit scheduler: request vs decide', () => {
   })
 })
 
+describe('MEDIA — moments gallery: team-curated, family reads', () => {
+  it('family reads ONLY its own gallery; cannot post (team-curated); kitchen cannot read', async () => {
+    expect(await status(cookies.family, 'GET', `/residents/${elenaId}/media`)).toBe(200)
+    expect(await status(cookies.family, 'GET', `/residents/${miguelId}/media`)).toBe(403) // scope
+    expect(await status(cookies.family, 'POST', `/residents/${elenaId}/media`, { category: 'MUSIC', caption: 'x' })).toBe(403) // no media:write
+    expect(await status(cookies.chef, 'GET', `/residents/${elenaId}/media`)).toBe(403)
+  })
+  it('the care team curates a moment; CEO (read-only) cannot (empty body → 422 proves authz)', async () => {
+    expect(await status(cookies.gerontologo, 'POST', `/residents/${elenaId}/media`, {})).toBe(422)
+    expect(await status(cookies.ceo, 'POST', `/residents/${elenaId}/media`, {})).toBe(403)
+  })
+})
+
 describe('MENU — the kitchen cross-validator surface', () => {
   it('chef reads the service list (with validation flags) and the catalog, but never writes', async () => {
     const res = await inj(cookies.chef, 'GET', '/menu')
