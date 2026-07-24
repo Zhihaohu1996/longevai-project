@@ -31,10 +31,13 @@ export default function FinanceWritePanel() {
   const month = summary.latestMonth // "YYYY-MM"
   const isClosed = !!month && (summary.closedMonths ?? []).includes(month)
   const periodMonth = month ? `${month}-01` : null
+  // A positive amount with at most 2 decimals — mirrors the server's AmountPesos,
+  // so an invalid amount is blocked here instead of coming back as a confusing 422.
+  const amountValid = /^\d+(\.\d{1,2})?$/.test(amount.trim()) && Number(amount.trim()) > 0
 
   const saveBudget = (e) => {
     e.preventDefault()
-    if (!periodMonth || !amount.trim() || isClosed || setBudget.isPending) return
+    if (!periodMonth || !amountValid || isClosed || setBudget.isPending) return
     setBudget.mutate({ periodMonth, department, amountPesos: amount.trim() }, { onSuccess: () => setAmount('') })
   }
 
@@ -65,10 +68,13 @@ export default function FinanceWritePanel() {
           <label className="text-[10px] font-semibold text-brand-muted uppercase tracking-wider mb-1">{t({ es: 'Presupuesto (MXN)', en: 'Budget (MXN)' })}</label>
           <input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} disabled={isClosed} placeholder="67000" className="w-32 text-xs rounded-lg border border-white/60 bg-white/40 px-2 py-1.5 text-brand-dark outline-none disabled:opacity-50" />
         </div>
-        <button type="submit" disabled={!amount.trim() || isClosed || setBudget.isPending} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-accent text-white text-xs font-semibold disabled:opacity-40">
+        <button type="submit" disabled={!amountValid || isClosed || setBudget.isPending} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-accent text-white text-xs font-semibold disabled:opacity-40">
           {setBudget.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
           {t({ es: 'Guardar presupuesto', en: 'Save budget' })}
         </button>
+        {amount.trim() && !amountValid && (
+          <span className="text-[11px] text-amber-600 font-semibold">{t({ es: 'Monto inválido (>0, máx. 2 decimales)', en: 'Invalid amount (>0, max 2 decimals)' })}</span>
+        )}
         {setBudget.isSuccess && !setBudget.isPending && (
           <span className="flex items-center gap-1 text-[11px] text-emerald-600 font-semibold"><CheckCircle2 className="w-3.5 h-3.5" />{t({ es: 'Guardado', en: 'Saved' })}</span>
         )}
@@ -89,7 +95,7 @@ export default function FinanceWritePanel() {
         )}
       </div>
       {(setBudget.isError || closeMonth.isError) && (
-        <p className="text-[10px] text-red-600 font-semibold mt-2">{t({ es: 'No se pudo guardar (¿mes cerrado?). Reintenta.', en: "Couldn't save (month closed?). Retry." })}</p>
+        <p className="text-[10px] text-red-600 font-semibold mt-2">{t({ es: 'No se pudo guardar. El mes puede estar cerrado o hubo un error de red.', en: 'Could not save. The month may be closed, or a network error occurred.' })}</p>
       )}
     </div>
   )
