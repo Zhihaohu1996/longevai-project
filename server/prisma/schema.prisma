@@ -833,13 +833,16 @@ model Budget {
 // cost-per-resident-per-day figure (which the 3 synthetic residents can't
 // produce). Kept separate so the ledger stays purely monetary.
 model FinancePeriod {
-  id           String   @id @default(cuid())
+  id           String    @id @default(cuid())
   orgId        String
-  periodMonth  DateTime @db.Date
+  periodMonth  DateTime  @db.Date
   bedsTotal    Int
   bedsOccupied Int
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  // Month-end close: once set, the month's ledger is locked — no new entries,
+  // budgets or occupancy edits. A past month is closed after reconciliation.
+  closedAt     DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   @@unique([orgId, periodMonth])
   @@map("finance_periods")

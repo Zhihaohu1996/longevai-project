@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { AuditAction, FinanceKind, FinanceCategory } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
 import { appendAuditFromReq } from '../../lib/audit.js'
+import { badRequest } from '../../lib/errors.js'
 import { centavosToDecimalString, pesosToCentavos } from '../../lib/money.js'
 import { requireAuth, requirePermission } from '../rbac/guard.js'
 import { buildFinanceSummary, REVENUE_CATEGORIES, EXPENSE_CATEGORIES, type FinanceSummary } from './summary.js'
@@ -90,7 +91,17 @@ function serialize(s: FinanceSummary) {
     })),
     totalBudget: c2s(s.totalBudgetCentavos),
     totalActual: c2s(s.totalActualCentavos),
+    closedMonths: s.closedMonths,
   }
+}
+
+/** True when the month's period has been month-end closed (ledger locked). */
+async function isMonthClosed(orgId: string, month: Date): Promise<boolean> {
+  const p = await prisma.financePeriod.findUnique({
+    where: { orgId_periodMonth: { orgId, periodMonth: month } },
+    select: { closedAt: true },
+  })
+  return !!p?.closedAt
 }
 
 export async function financeRoutes(app: FastifyInstance): Promise<void> {
@@ -116,7 +127,7 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
         }),
         prisma.financePeriod.findMany({
           where: { orgId: user.orgId, periodMonth: { gte: from } },
-          select: { periodMonth: true, bedsTotal: true, bedsOccupied: true },
+          select: { periodMonth: true, bedsTotal: true, bedsOccupied: true, closedAt: true },
         }),
       ])
       return serialize(buildFinanceSummary(entries, budgets, periods))
@@ -132,10 +143,12 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
     async (req, reply) => {
       const body = EntryBody.parse(req.body)
       const user = req.user!
+      const month = firstOfMonth(body.periodMonth)
+      if (await isMonthClosed(user.orgId, month)) throw badRequest('This month is closed; no new ledger entries')
       const created = await prisma.financeEntry.create({
         data: {
           orgId: user.orgId,
-          periodMonth: firstOfMonth(body.periodMonth),
+          periodMonth: month,
           kind: body.kind,
           category: body.category,
           amountCentavos: pesosToCentavos(body.amountPesos),
@@ -151,6 +164,80 @@ export async function financeRoutes(app: FastifyInstance): Promise<void> {
         metadata: { kind: body.kind, category: body.category },
       })
       return reply.status(201).send({ ...created, amount: c2s(created.amountCentavos), amountCentavos: undefined })
+    },
+  )
+
+  // Set/update a department's budget for a month (FINANCE / OWNER). Upsert on the
+  // (org, month, department) unique key — budgets are the baseline for variance.
+  const BudgetBody = z.object({
+    periodMonth: z.coerce.date(),
+    department: z.nativeEnum(FinanceCategory).refine((d) => EXPENSE_CATEGORIES.includes(d), 'department must be an expense department'),
+    amountPesos: AmountPesos,
+  })
+  app.post(
+    '/finance/budgets',
+    { preHandler: [requireAuth, requirePermission('finance:write')] },
+    async (req, reply) => {
+      const body = BudgetBody.parse(req.body)
+      const user = req.user!
+      const month = firstOfMonth(body.periodMonth)
+      if (await isMonthClosed(user.orgId, month)) throw badRequest('This month is closed; budgets can no longer be edited')
+      const b = await prisma.budget.upsert({
+        where: { orgId_periodMonth_department: { orgId: user.orgId, periodMonth: month, department: body.department } },
+        create: { orgId: user.orgId, periodMonth: month, department: body.department, amountCentavos: pesosToCentavos(body.amountPesos), createdById: user.id },
+        update: { amountCentavos: pesosToCentavos(body.amountPesos) },
+        select: { id: true, periodMonth: true, department: true, amountCentavos: true },
+      })
+      await appendAuditFromReq(req, { action: AuditAction.UPDATE, entityType: 'Budget', entityId: b.id, metadata: { department: b.department } })
+      return reply.status(200).send({ id: b.id, periodMonth: b.periodMonth, department: b.department, amount: c2s(b.amountCentavos) })
+    },
+  )
+
+  // Set a month's bed occupancy (feeds occupancy % + cost/resident/day).
+  const PeriodBody = z
+    .object({
+      periodMonth: z.coerce.date(),
+      bedsTotal: z.coerce.number().int().min(0).max(10000),
+      bedsOccupied: z.coerce.number().int().min(0).max(10000),
+    })
+    .refine((p) => p.bedsOccupied <= p.bedsTotal, { message: 'bedsOccupied cannot exceed bedsTotal', path: ['bedsOccupied'] })
+  app.post(
+    '/finance/periods',
+    { preHandler: [requireAuth, requirePermission('finance:write')] },
+    async (req, reply) => {
+      const body = PeriodBody.parse(req.body)
+      const user = req.user!
+      const month = firstOfMonth(body.periodMonth)
+      if (await isMonthClosed(user.orgId, month)) throw badRequest('This month is closed; occupancy can no longer be edited')
+      const p = await prisma.financePeriod.upsert({
+        where: { orgId_periodMonth: { orgId: user.orgId, periodMonth: month } },
+        create: { orgId: user.orgId, periodMonth: month, bedsTotal: body.bedsTotal, bedsOccupied: body.bedsOccupied },
+        update: { bedsTotal: body.bedsTotal, bedsOccupied: body.bedsOccupied }, // never touches closedAt
+        select: { id: true, periodMonth: true, bedsTotal: true, bedsOccupied: true },
+      })
+      await appendAuditFromReq(req, { action: AuditAction.UPDATE, entityType: 'FinancePeriod', entityId: p.id, metadata: { bedsTotal: p.bedsTotal, bedsOccupied: p.bedsOccupied } })
+      return reply.status(200).send(p)
+    },
+  )
+
+  // Month-end close: lock a month so no further entries/budgets/occupancy edits.
+  // Idempotent — re-closing keeps it closed. Creates an empty period if none yet.
+  const CloseBody = z.object({ periodMonth: z.coerce.date() })
+  app.post(
+    '/finance/periods/close',
+    { preHandler: [requireAuth, requirePermission('finance:write')] },
+    async (req) => {
+      const { periodMonth } = CloseBody.parse(req.body)
+      const user = req.user!
+      const month = firstOfMonth(periodMonth)
+      const p = await prisma.financePeriod.upsert({
+        where: { orgId_periodMonth: { orgId: user.orgId, periodMonth: month } },
+        create: { orgId: user.orgId, periodMonth: month, bedsTotal: 0, bedsOccupied: 0, closedAt: new Date() },
+        update: { closedAt: new Date() },
+        select: { id: true, periodMonth: true, closedAt: true },
+      })
+      await appendAuditFromReq(req, { action: AuditAction.UPDATE, entityType: 'FinancePeriod', entityId: p.id, metadata: { action: 'close', month: p.periodMonth.toISOString().slice(0, 7) } })
+      return { id: p.id, periodMonth: p.periodMonth, closedAt: p.closedAt?.toISOString() ?? null }
     },
   )
 }

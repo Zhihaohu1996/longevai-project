@@ -691,13 +691,14 @@ async function main(): Promise<void> {
     const financierId = users.get(Role.FINANCE)!
     const entryRows: Array<{ orgId: string; periodMonth: Date; kind: typeof FinanceKind[keyof typeof FinanceKind]; category: typeof FinanceCategory[keyof typeof FinanceCategory]; amountCentavos: bigint; createdById: string }> = []
     const budgetRows: Array<{ orgId: string; periodMonth: Date; department: typeof FinanceCategory[keyof typeof FinanceCategory]; amountCentavos: bigint; createdById: string }> = []
-    const periodRows: Array<{ orgId: string; periodMonth: Date; bedsTotal: number; bedsOccupied: number }> = []
+    const periodRows: Array<{ orgId: string; periodMonth: Date; bedsTotal: number; bedsOccupied: number; closedAt: Date | null }> = []
     plan.forEach((p, i) => {
       const month = startOfMonth(5 - i)
       REV_CATS.forEach((cat, j) => entryRows.push({ orgId: org.id, periodMonth: month, kind: FinanceKind.REVENUE, category: cat, amountCentavos: pesos(p.rev[j]!), createdById: financierId }))
       EXP_CATS.forEach((cat, j) => entryRows.push({ orgId: org.id, periodMonth: month, kind: FinanceKind.EXPENSE, category: cat, amountCentavos: pesos(p.exp[j]!), createdById: financierId }))
       EXP_CATS.forEach((cat, j) => budgetRows.push({ orgId: org.id, periodMonth: month, department: cat, amountCentavos: pesos(BUDGETS[j]!), createdById: financierId }))
-      periodRows.push({ orgId: org.id, periodMonth: month, bedsTotal: 40, bedsOccupied: 37 })
+      // The two OLDEST months are already reconciled/closed (locked ledger).
+      periodRows.push({ orgId: org.id, periodMonth: month, bedsTotal: 40, bedsOccupied: 37, closedAt: i <= 1 ? new Date() : null })
     })
     await prisma.financeEntry.createMany({ data: entryRows })
     await prisma.budget.createMany({ data: budgetRows })

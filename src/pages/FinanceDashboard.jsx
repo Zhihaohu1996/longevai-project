@@ -19,6 +19,7 @@ import {
 import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import FinancePanel from '../components/FinancePanel'
+import FinanceWritePanel from '../components/FinanceWritePanel'
 
 /* ================================================================
    DISPLAY-LABEL MAPS (logic keys stay primitive; labels resolve at render)
@@ -668,6 +669,7 @@ export default function FinanceDashboard() {
             )}
 
             {/* SECTION: BUDGET VS ACTUAL */}
+            {financeLive && activeSection === 'budget' && <FinanceWritePanel />}
             {financeLive && activeSection === 'budget' && <FinancePanel />}
             {!financeLive && activeSection === 'budget' && (
                 <div className="space-y-6">

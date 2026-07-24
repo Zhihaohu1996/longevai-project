@@ -35,7 +35,7 @@ export function varianceStatus(variancePct: number): 'NORMAL' | 'WATCH' | 'ALERT
 
 export type EntryRow = { periodMonth: Date; kind: FinanceKind; category: FinanceCategory; amountCentavos: bigint }
 export type BudgetRow = { periodMonth: Date; department: FinanceCategory; amountCentavos: bigint }
-export type PeriodRow = { periodMonth: Date; bedsTotal: number; bedsOccupied: number }
+export type PeriodRow = { periodMonth: Date; bedsTotal: number; bedsOccupied: number; closedAt?: Date | null }
 
 const monthKey = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
 const daysInMonth = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()
@@ -83,6 +83,7 @@ export type FinanceSummary = {
   budgetVsActual: BudgetVariance[] // latest month
   totalBudgetCentavos: bigint
   totalActualCentavos: bigint
+  closedMonths: string[] // monthKeys whose period is month-end closed (locked)
 }
 
 /** Aggregate ledger entries + budgets + occupancy into the dashboard summary. */
@@ -167,5 +168,6 @@ export function buildFinanceSummary(entries: EntryRow[], budgets: BudgetRow[], p
     budgetVsActual,
     totalBudgetCentavos: sumCentavos(budgetVsActual.map((b) => b.budgetCentavos)),
     totalActualCentavos: sumCentavos(budgetVsActual.map((b) => b.actualCentavos)),
+    closedMonths: periods.filter((p) => p.closedAt != null).map((p) => monthKey(p.periodMonth)).sort(),
   }
 }

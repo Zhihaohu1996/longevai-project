@@ -344,6 +344,24 @@ describe('FINANCE — the money surface, no clinical access', () => {
   })
 })
 
+describe('FINANCE writes — budgets, occupancy, month-end close', () => {
+  const FUTURE = new Date(Date.UTC(2099, 0, 1)).toISOString() // synthetic month, outside the demo 6-month window
+  it('FINANCE holds the write surface; CEO (read-only) and nurse do not', async () => {
+    expect(await status(cookies.finanzas, 'POST', '/finance/budgets', {})).toBe(422) // authz ok, body invalid
+    expect(await status(cookies.finanzas, 'POST', '/finance/periods', {})).toBe(422)
+    expect(await status(cookies.ceo, 'POST', '/finance/budgets', {})).toBe(403) // CEO reads finance, never writes
+    expect(await status(cookies.enfermeria, 'POST', '/finance/budgets', {})).toBe(403) // clinical role: no finance
+  })
+  it('a budget must target an EXPENSE department (a revenue category is rejected)', async () => {
+    expect(await status(cookies.finanzas, 'POST', '/finance/budgets', { periodMonth: FUTURE, department: 'SUBSIDIES', amountPesos: '1000' })).toBe(422)
+  })
+  it('closing a month LOCKS it — no further entries or budget edits', async () => {
+    expect(await status(cookies.finanzas, 'POST', '/finance/periods/close', { periodMonth: FUTURE })).toBe(200) // idempotent close
+    expect(await status(cookies.finanzas, 'POST', '/finance/entries', { periodMonth: FUTURE, kind: 'EXPENSE', category: 'CLINICAL', amountPesos: '100' })).toBe(400)
+    expect(await status(cookies.finanzas, 'POST', '/finance/budgets', { periodMonth: FUTURE, department: 'CLINICAL', amountPesos: '1000' })).toBe(400)
+  })
+})
+
 describe('RESIDENT — self-service portal, own record only', () => {
   it('reads their OWN wellness and cycle, but nothing clinical-raw and no other resident', async () => {
     // The seeded RESIDENT (residente@) is linked to Elena.

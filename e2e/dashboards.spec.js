@@ -74,6 +74,15 @@ test.describe('real-data dashboards render', () => {
     await expect(panel.getByText(/\+4\.5%/).first()).toBeVisible() // Nutrition WATCH
   })
 
+  test('Finance: write surface — budget management + month close (finance:write)', async ({ page }) => {
+    await loginAs(page, 'finanzas@longevai.test')
+    await page.goto('/dashboard/finance')
+    await page.getByRole('button', { name: /Presupuesto vs Real|Budget vs Actual/i }).first().click()
+    const panel = page.locator('div.glass-card').filter({ hasText: 'Gestión financiera — datos reales' }).last()
+    await expect(panel).toBeVisible()
+    await expect(panel.getByText(/Guardar presupuesto|Save budget/).first()).toBeVisible()
+  })
+
   test('Patient Portal: resident sees their own real wellbeing + 16-week cycle', async ({ page }) => {
     await loginAs(page, 'residente@longevai.test')
     await page.goto('/dashboard/patient-portal')
