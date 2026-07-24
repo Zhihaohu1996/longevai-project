@@ -57,7 +57,9 @@ export type BudgetVariance = {
   department: FinanceCategory
   budgetCentavos: bigint
   actualCentavos: bigint
-  variancePct: number
+  // null when there is spend but NO budget baseline — variance is undefined
+  // (effectively over-budget), rendered as "sin presupuesto" / ALERT, never 0%.
+  variancePct: number | null
   status: 'NORMAL' | 'WATCH' | 'ALERT'
 }
 
@@ -133,10 +135,15 @@ export function buildFinanceSummary(entries: EntryRow[], budgets: BudgetRow[], p
 
   // Budget vs actual (latest month, per department).
   const latestBudgets = latestKey ? budgets.filter((b) => monthKey(b.periodMonth) === latestKey) : []
-  const budgetVsActual: BudgetVariance[] = EXPENSE_CATEGORIES.map((department) => {
+  const budgetVsActual: BudgetVariance[] = EXPENSE_CATEGORIES.map((department): BudgetVariance => {
     const budgetCentavos = sumCentavos(latestBudgets.filter((b) => b.department === department).map((b) => b.amountCentavos))
     const actualCentavos = latest?.byCategory[department] ?? 0n
-    const variancePct = budgetCentavos === 0n ? 0 : pct1(((Number(actualCentavos) - Number(budgetCentavos)) / Number(budgetCentavos)) * 100)
+    // Spend with no budget baseline is unbudgeted, not on-target: flag ALERT and
+    // report variance as null (N/A) rather than a misleading 0% NORMAL green.
+    if (budgetCentavos === 0n) {
+      return { department, budgetCentavos, actualCentavos, variancePct: null, status: 'ALERT' }
+    }
+    const variancePct = pct1(((Number(actualCentavos) - Number(budgetCentavos)) / Number(budgetCentavos)) * 100)
     return { department, budgetCentavos, actualCentavos, variancePct, status: varianceStatus(variancePct) }
   }).filter((b) => b.budgetCentavos > 0n || b.actualCentavos > 0n)
 

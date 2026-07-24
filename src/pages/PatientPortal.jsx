@@ -186,6 +186,7 @@ export default function PatientPortal() {
                         t={t}
                         todayMood={todayMood}
                         setTodayMood={setTodayMood}
+                        firstName={me?.firstName}
                     />
                 </>
             )}
@@ -350,7 +351,7 @@ function TodaySection({ t, today, meds, pendingMeds, toggleMed, firstName }) {
 }
 
 // -- SECTION: WELLBEING --
-function WellbeingSection({ t, todayMood, setTodayMood }) {
+function WellbeingSection({ t, todayMood, setTodayMood, firstName }) {
     // A simple, encouraging score (0-100).
     const score = 82
     const selectedOption = MOOD_OPTIONS.find(o => o.id === todayMood)
@@ -367,7 +368,7 @@ function WellbeingSection({ t, todayMood, setTodayMood }) {
                     <div className="text-center sm:text-left">
                         <div className="flex items-center justify-center sm:justify-start gap-2">
                             <Sparkles className="w-6 h-6 text-turquesa-txt" />
-                            <h2 className="text-2xl font-display font-semibold text-brand-dark">{t({ es: 'Vas muy bien, Elena', en: 'You are doing great, Elena' })}</h2>
+                            <h2 className="text-2xl font-display font-semibold text-brand-dark">{t({ es: `Vas muy bien, ${firstName || RESIDENT.firstName}`, en: `You are doing great, ${firstName || RESIDENT.firstName}` })}</h2>
                         </div>
                         <p className="text-lg text-brand-dark mt-3 max-w-md">
                             {t({

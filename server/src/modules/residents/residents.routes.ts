@@ -6,7 +6,7 @@ import { appendAuditFromReq } from '../../lib/audit.js'
 import { notFound, forbidden } from '../../lib/errors.js'
 import { env } from '../../config/env.js'
 import { PageQuery, paginated } from '../../lib/pagination.js'
-import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
+import { requireAuth, requirePermission, assertResidentInScope, scopedResidentIds } from '../rbac/guard.js'
 import { isResidentScoped } from '../rbac/permissions.js'
 
 /**
@@ -62,15 +62,6 @@ const UpdateBody = z
   .partial()
 
 const IdParam = z.object({ id: z.string().min(1).max(40) })
-
-/** Resident-scoped roles only ever see their linked residents. */
-async function scopedResidentIds(userId: string): Promise<string[]> {
-  const links = await prisma.residentAccess.findMany({
-    where: { userId },
-    select: { residentId: true },
-  })
-  return links.map((l) => l.residentId)
-}
 
 export async function residentRoutes(app: FastifyInstance): Promise<void> {
   // LIST

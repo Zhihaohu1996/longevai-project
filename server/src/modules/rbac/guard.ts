@@ -82,3 +82,17 @@ export async function assertResidentInScope(
     throw forbidden('Resident not found in your organization')
   }
 }
+
+/**
+ * The resident IDs a resident-scoped user (FAMILY/RESIDENT) is allowed to see —
+ * those explicitly linked to them via ResidentAccess. Org-wide staff never call
+ * this (their scope is the whole org). Used to narrow any org-wide LIST query so
+ * a resident/family listing can never enumerate the roster.
+ */
+export async function scopedResidentIds(userId: string): Promise<string[]> {
+  const links = await prisma.residentAccess.findMany({
+    where: { userId },
+    select: { residentId: true },
+  })
+  return links.map((l) => l.residentId)
+}

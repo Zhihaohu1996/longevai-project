@@ -4,7 +4,8 @@ import { AssessmentType, AuditAction, CareCycleStatus, Prisma } from '@prisma/cl
 import { prisma } from '../../lib/prisma.js'
 import { appendAuditFromReq } from '../../lib/audit.js'
 import { notFound, conflict } from '../../lib/errors.js'
-import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
+import { requireAuth, requirePermission, assertResidentInScope, scopedResidentIds } from '../rbac/guard.js'
+import { isResidentScoped } from '../rbac/permissions.js'
 import { toCareCycleDTO, DEFAULT_MILESTONES, MILESTONE_CATALOG, currentWeek } from './service.js'
 import { computeQuadrant } from './quadrant.js'
 
@@ -105,14 +106,21 @@ export async function carecycleRoutes(app: FastifyInstance): Promise<void> {
     },
   )
 
-  // All active cycles in the org (facility roster / overview).
+  // All active cycles in the org (facility roster / overview). A resident-scoped
+  // caller (RESIDENT/FAMILY) is narrowed to their OWN linked residents, exactly
+  // like GET /residents — the permission grants the read, the scope decides the
+  // rows, so a resident can never enumerate the roster through this list.
   app.get(
     '/carecycles',
     { preHandler: [requireAuth, requirePermission('carecycle:read')] },
     async (req) => {
       const user = req.user!
+      const where: Prisma.CareCycleWhereInput = { orgId: user.orgId, status: CareCycleStatus.ACTIVE }
+      if (isResidentScoped(user.role)) {
+        where.residentId = { in: await scopedResidentIds(user.id) }
+      }
       const cycles = await prisma.careCycle.findMany({
-        where: { orgId: user.orgId, status: CareCycleStatus.ACTIVE },
+        where,
         orderBy: { createdAt: 'asc' },
         select: { id: true, residentId: true, cycleNumber: true, status: true, startDate: true, lengthWeeks: true, ...CYCLE_INCLUDE },
       })

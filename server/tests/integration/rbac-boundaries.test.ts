@@ -271,6 +271,18 @@ describe('FINANCE — the money surface, no clinical access', () => {
     expect(await status(cookies.finanzas, 'POST', '/finance/entries', {})).toBe(422)
     expect(await status(cookies.ceo, 'POST', '/finance/entries', {})).toBe(403)
   })
+  it('rejects a malformed amount and a mismatched kind/category with 422, never 500', async () => {
+    const base = { periodMonth: new Date().toISOString(), note: 'reject-me' }
+    // Money strings that would otherwise throw RangeError deep in the handler.
+    for (const amountPesos of ['1,234.56', '10.999', '', '$318,000', 'abc', '-5.00', '0']) {
+      expect(await status(cookies.finanzas, 'POST', '/finance/entries', { ...base, kind: 'EXPENSE', category: 'CLINICAL', amountPesos })).toBe(422)
+    }
+    // A category that doesn't belong to the submitted kind is rejected (would
+    // otherwise land in the P&L kind total but vanish from the breakdown).
+    expect(await status(cookies.finanzas, 'POST', '/finance/entries', { ...base, kind: 'EXPENSE', category: 'SUBSIDIES', amountPesos: '100.00' })).toBe(422)
+    expect(await status(cookies.finanzas, 'POST', '/finance/entries', { ...base, kind: 'REVENUE', category: 'CLINICAL', amountPesos: '100.00' })).toBe(422)
+    // None of the above persisted — the seeded summary total is untouched.
+  })
   it('a clinical role and family cannot read finance; FINANCE cannot read clinical', async () => {
     expect(await status(cookies.enfermeria, 'GET', '/finance/summary')).toBe(403)
     expect(await status(cookies.family, 'GET', '/finance/summary')).toBe(403)
@@ -289,6 +301,16 @@ describe('RESIDENT — self-service portal, own record only', () => {
     expect(await status(cookies.residente, 'GET', `/residents/${elenaId}/report`)).toBe(403)
     expect(await status(cookies.residente, 'POST', '/copilot/ask', { question: 'x' })).toBe(403)
     expect(await status(cookies.residente, 'GET', '/finance/summary')).toBe(403)
+  })
+  it('the org-wide cycle list is SCOPED to self — never the whole roster', async () => {
+    // carecycle:read grants the read, but the resident-scope narrows the rows:
+    // a resident hitting the org-wide list gets ONLY their own cycle, so they
+    // can never enumerate the roster or see another resident's cycle metadata.
+    const res = await inj(cookies.residente, 'GET', '/carecycles')
+    expect(res.statusCode).toBe(200)
+    const rows = (res.json() as { data: Array<{ residentId: string }> }).data
+    expect(rows.every((c) => c.residentId === elenaId)).toBe(true)
+    expect(rows.some((c) => c.residentId === miguelId)).toBe(false)
   })
 })
 

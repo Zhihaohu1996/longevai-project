@@ -81,7 +81,10 @@ test.describe('real-data dashboards render', () => {
     await page.getByRole('button', { name: /Mi Bienestar|My Wellbeing|Wellbeing/i }).first().click()
     await expect(page.getByText('Tu bienestar de hoy')).toBeVisible()
     await expect(page.getByText('Ciclo de 16 semanas — datos reales')).toBeVisible()
-    await expect(page.getByText(/Semana 12/)).toBeVisible()
+    // Match the week HEADER ("Semana 12/16"), not the week-12 milestone label
+    // "…(Semana 12)" — Elena sits on a milestone week, so a bare /Semana 12/
+    // would strict-mode-collide with two elements.
+    await expect(page.getByText(/Semana 12\/16/)).toBeVisible()
   })
 
   test('Chef: real-time inventory traffic light with MRP weekly need', async ({ page }) => {

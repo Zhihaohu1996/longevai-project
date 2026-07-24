@@ -31,7 +31,11 @@ export default function PatientSelfPanel() {
   const myId = me?.id ?? null
   const { wellness, isLoading, isError } = useResidentWellness(myId)
 
-  const loading = residentsLoading || !myId || isLoading
+  // The roster finished loading but no linked record came back (a valid resident
+  // account whose ResidentAccess self-link is missing). Distinct from "still
+  // loading" so the card degrades to a message instead of spinning forever.
+  const noRecord = !residentsLoading && !myId
+  const loading = residentsLoading || (!!myId && isLoading)
   const status = wellness?.status ? STATUS_META[wellness.status] ?? STATUS_META.GREEN : null
   const vitals = (wellness?.vitals ?? []).filter((v) => VITAL_LABEL[v.type])
 
@@ -54,6 +58,10 @@ export default function PatientSelfPanel() {
 
         {loading ? (
           <div className="h-24 flex items-center justify-center text-brand-muted"><Loader2 className="w-5 h-5 animate-spin" /></div>
+        ) : noRecord ? (
+          <p className="h-16 flex items-center justify-center text-xs text-brand-muted text-center px-4">
+            {t({ es: 'Aún no hay un expediente vinculado a tu cuenta. Pídelo a tu equipo de cuidado.', en: 'No record is linked to your account yet. Ask your care team.' })}
+          </p>
         ) : isError ? (
           <p className="h-16 flex items-center justify-center text-xs font-semibold text-red-600">
             {t({ es: 'No pudimos cargar tu bienestar ahora. Intenta más tarde.', en: "We couldn't load your wellbeing right now. Try again later." })}

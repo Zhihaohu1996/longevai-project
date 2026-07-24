@@ -407,7 +407,9 @@ export default function FinanceDashboard() {
                 </button>
             </div>
 
-            {/* Financial Pulse Bar */}
+            {/* Financial Pulse Bar — mock KPI figures; hidden when the real
+                FinancePanel is live so the two revenue numbers never clash. */}
+            {!financeLive && (
             <div className="glass-card p-4 mb-6">
                 <div className="flex items-center gap-2 mb-3">
                     <Activity className="w-4 h-4 text-brand-accent" />
@@ -440,11 +442,14 @@ export default function FinanceDashboard() {
                     </div>
                 </div>
             </div>
+            )}
 
             {/* SECTION: KPI OVERVIEW */}
             {financeLive && activeSection === 'kpis' && <FinancePanel />}
             {activeSection === 'kpis' && (
                 <div className="space-y-6">
+                    {/* Mock KPI cards — the real FinancePanel above replaces them when live. */}
+                    {!financeLive && (
                     <SectionCard title={t({ es: 'Indicadores Clave de Desempeño', en: 'Key Performance Indicators' })} icon={DollarSign} subtitle={t(CURRENT_PERIOD.month) + ' -- ' + t({ es: '6 métricas con tendencias de 6 meses', en: '6 metrics with 6-month trends' })}>
                         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                             {KPI_DATA.map(kpi => {
@@ -483,6 +488,7 @@ export default function FinanceDashboard() {
                             })}
                         </div>
                     </SectionCard>
+                    )}
 
                     <SectionCard title={t({ es: 'Lista de Verificación de Cierre Mensual', en: 'Month-End Closing Checklist' })} icon={ClipboardCheck} subtitle={checklistCompleted + ' ' + t({ es: 'de', en: 'of' }) + ' ' + checklistTotal + ' ' + t({ es: 'tareas completadas', en: 'tasks completed' })}>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -503,7 +509,7 @@ export default function FinanceDashboard() {
 
             {/* SECTION: P&L STATEMENT */}
             {financeLive && activeSection === 'pl' && <FinancePanel />}
-            {activeSection === 'pl' && (
+            {!financeLive && activeSection === 'pl' && (
                 <div className="space-y-6">
                     <SectionCard title={t({ es: 'Estado de Resultados Mensual', en: 'Monthly P&L Statement' })} icon={BarChart3} subtitle={t({ es: 'Ingresos vs. desglose de costos -- tendencia de 6 meses', en: 'Revenue vs. cost breakdown -- 6-month trend' })}>
                         <div className="h-72">
@@ -662,7 +668,7 @@ export default function FinanceDashboard() {
 
             {/* SECTION: BUDGET VS ACTUAL */}
             {financeLive && activeSection === 'budget' && <FinancePanel />}
-            {activeSection === 'budget' && (
+            {!financeLive && activeSection === 'budget' && (
                 <div className="space-y-6">
                     <SectionCard title={t({ es: 'Presupuesto vs. Real por Departamento', en: 'Budget vs. Actual by Department' })} icon={Calculator} subtitle={t(CURRENT_PERIOD.month) + ' -- ' + t({ es: 'Variación total', en: 'Total variance' }) + ': ' + (Number(totalVariancePct) > 0 ? '+' : '') + totalVariancePct + '%'}>
                         <div className="grid grid-cols-3 gap-3 mb-5">

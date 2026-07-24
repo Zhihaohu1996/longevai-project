@@ -5,7 +5,7 @@ import { prisma } from '../../lib/prisma.js'
 import { appendAuditFromReq } from '../../lib/audit.js'
 import { centavosToDecimalString, pesosToCentavos } from '../../lib/money.js'
 import { requireAuth, requirePermission } from '../rbac/guard.js'
-import { buildFinanceSummary, type FinanceSummary } from './summary.js'
+import { buildFinanceSummary, REVENUE_CATEGORIES, EXPENSE_CATEGORIES, type FinanceSummary } from './summary.js'
 
 /**
  * Finance (Financial Control dashboard) — the P&L, margin, cost-per-resident
@@ -18,14 +18,41 @@ const MonthsQuery = z.object({
   months: z.coerce.number().int().min(1).max(24).default(6),
 })
 
-const EntryBody = z.object({
-  periodMonth: z.coerce.date(),
-  kind: z.nativeEnum(FinanceKind),
-  category: z.nativeEnum(FinanceCategory),
-  // Pesos as a "1234.56" string (or number) — converted to BigInt centavos.
-  amountPesos: z.union([z.string(), z.number()]),
-  note: z.string().max(255).optional(),
-})
+// A positive peso amount as a "1234.56" string (or number). Validated HERE so a
+// malformed amount ("1,234.56", "10.999", "", Infinity) is a clean 422 — never
+// a 500 from pesosToCentavos throwing RangeError deep inside the handler.
+const AmountPesos = z.union([z.string(), z.number()]).refine(
+  (v) => {
+    try {
+      return pesosToCentavos(v) > 0n
+    } catch {
+      return false
+    }
+  },
+  { message: 'amountPesos must be a positive amount with at most 2 decimals (e.g. "1234.56")' },
+)
+
+const EntryBody = z
+  .object({
+    periodMonth: z.coerce.date(),
+    kind: z.nativeEnum(FinanceKind),
+    category: z.nativeEnum(FinanceCategory),
+    amountPesos: AmountPesos,
+    note: z.string().max(255).optional(),
+  })
+  // A revenue entry must carry a revenue category and an expense entry an expense
+  // category — otherwise the P&L kind total and the category breakdown diverge
+  // (the entry counts toward one but is invisible in the other).
+  .superRefine((val, ctx) => {
+    const validCats = val.kind === FinanceKind.REVENUE ? REVENUE_CATEGORIES : EXPENSE_CATEGORIES
+    if (!validCats.includes(val.category)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['category'],
+        message: `category ${val.category} does not belong to kind ${val.kind}`,
+      })
+    }
+  })
 
 const firstOfMonth = (d: Date) => new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1))
 const c2s = (c: bigint) => centavosToDecimalString(c)

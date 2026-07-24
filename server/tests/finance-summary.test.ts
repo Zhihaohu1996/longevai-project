@@ -78,6 +78,17 @@ describe('buildFinanceSummary', () => {
     expect(byDept[FinanceCategory.CLINICAL]!.variancePct).toBe(1.5)
   })
 
+  it('flags spend with no budget as ALERT / null variance, never NORMAL 0%', () => {
+    const byDept = Object.fromEntries(s.budgetVsActual.map((b) => [b.department, b]))
+    // THERAPY (24) and ADMIN (33) have actual spend but no budget row → unbudgeted.
+    for (const dept of [FinanceCategory.THERAPY, FinanceCategory.ADMIN]) {
+      expect(byDept[dept]!.actualCentavos).toBeGreaterThan(0n)
+      expect(byDept[dept]!.budgetCentavos).toBe(0n)
+      expect(byDept[dept]!.variancePct).toBeNull() // N/A, not a misleading 0%
+      expect(byDept[dept]!.status).toBe('ALERT')
+    }
+  })
+
   it('is empty-safe', () => {
     const empty = buildFinanceSummary([], [], [])
     expect(empty.months).toEqual([])

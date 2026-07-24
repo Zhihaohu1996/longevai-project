@@ -143,7 +143,11 @@ export default function FinancePanel() {
                     <span className={`w-2 h-2 rounded-full flex-shrink-0 ${STATUS_DOT[b.status]}`} />
                     <span className="text-xs font-medium text-brand-dark flex-1 min-w-0 truncate">{t(CAT_LABEL[b.department] ?? { es: b.department, en: b.department })}</span>
                     <span className="text-[10px] text-brand-muted">{formatMXNCompact(b.actual, lang)} / {formatMXNCompact(b.budget, lang)}</span>
-                    <span className="text-xs font-bold min-w-[52px] text-right">{b.variancePct > 0 ? '+' : ''}{b.variancePct}%</span>
+                    <span className="text-xs font-bold min-w-[52px] text-right">
+                      {b.variancePct == null
+                        ? t({ es: 's/ppto', en: 'no budget' })
+                        : `${b.variancePct > 0 ? '+' : ''}${b.variancePct}%`}
+                    </span>
                   </div>
                 ))}
               </div>
