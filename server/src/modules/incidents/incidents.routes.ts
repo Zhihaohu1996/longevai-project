@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { AuditAction, IncidentType, IncidentSeverity, IncidentStatus, Prisma } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
-import { appendAudit } from '../../lib/audit.js'
+import { appendAuditFromReq } from '../../lib/audit.js'
 import { notFound } from '../../lib/errors.js'
 import { PageQuery, paginated } from '../../lib/pagination.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
@@ -102,11 +102,6 @@ export async function incidentRoutes(app: FastifyInstance): Promise<void> {
       const user = req.user!
       await assertResidentInScope(req, residentId)
 
-      const resident = await prisma.resident.findFirst({
-        where: { id: residentId, orgId: user.orgId },
-        select: { id: true },
-      })
-      if (!resident) throw notFound('Resident not found')
 
       const created = await prisma.incident.create({
         data: {
@@ -122,17 +117,12 @@ export async function incidentRoutes(app: FastifyInstance): Promise<void> {
         select: INCIDENT_SELECT,
       })
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.CREATE,
         entityType: 'Incident',
         entityId: created.id,
-        actorUserId: user.id,
-        actorRole: user.role,
         // Codes only — never the free-text description.
         metadata: { residentId, type: body.type, severity: body.severity },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       return reply.status(201).send(toIncidentDTO(created))
@@ -199,16 +189,11 @@ export async function incidentRoutes(app: FastifyInstance): Promise<void> {
 
       const updated = await prisma.incident.update({ where: { id }, data, select: INCIDENT_SELECT })
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.UPDATE,
         entityType: 'Incident',
         entityId: id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { status: body.status ?? null },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       return toIncidentDTO(updated)

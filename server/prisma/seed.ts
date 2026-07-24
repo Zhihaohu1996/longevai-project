@@ -15,6 +15,8 @@ import {
   CareCycleStatus, CareMilestoneType, RestrictionType, DishTexture,
 } from '@prisma/client'
 import { hashPassword } from '../src/modules/auth/password.js'
+import { dateOnlyInTz } from '../src/lib/business-date.js'
+import { DEFAULT_MILESTONES, MILESTONE_CATALOG } from '../src/modules/carecycle/service.js'
 
 // Load .env when run directly (`npm run db:seed`). A no-op when the caller
 // (`prisma migrate reset`) has already populated the environment. Must run
@@ -174,12 +176,16 @@ async function main(): Promise<void> {
     const elenaId = createdResidents[0]!
     // 30 min ago: strictly newer than every regular reading (capped at 1h ago
     // above) yet never in the future, so this is ALWAYS Elena's latest glucose
-    // regardless of the time of day the seed runs.
-    const recent = new Date(nowMs - 30 * 60 * 1000)
-    await prisma.vitalSign.create({
-      data: { orgId: org.id, residentId: elenaId, type: VitalType.GLUCOSE, value: 62, unit: 'mg/dL', measuredAt: recent, recordedById: nurseId },
+    // regardless of the time of day the seed runs. An in-range companion at
+    // -45 min shares whatever weekly bucket the demo dip lands in, so the
+    // 4-quadrant "clinical" score dips (≈50) but never collapses to 0.
+    await prisma.vitalSign.createMany({
+      data: [
+        { orgId: org.id, residentId: elenaId, type: VitalType.GLUCOSE, value: 98, unit: 'mg/dL', measuredAt: new Date(nowMs - 45 * 60 * 1000), recordedById: nurseId },
+        { orgId: org.id, residentId: elenaId, type: VitalType.GLUCOSE, value: 62, unit: 'mg/dL', measuredAt: new Date(nowMs - 30 * 60 * 1000), recordedById: nurseId },
+      ],
     })
-    console.log(`  ${rows.length + 1} vital sign readings`)
+    console.log(`  ${rows.length + 2} vital sign readings`)
   }
 
   // --- Care coordination inputs (Week 2): medications + meal adherence ------
@@ -388,14 +394,9 @@ async function main(): Promise<void> {
     startOfToday.setUTCHours(0, 0, 0, 0)
     const startForWeek = (week: number) =>
       new Date(startOfToday.getTime() - (week - 1) * 7 * 24 * 60 * 60 * 1000)
-    // The standard milestone catalog, in week order (mirrors the app service).
-    const MILESTONES: { type: CareMilestoneType; week: number }[] = [
-      { type: CareMilestoneType.INTAKE, week: 1 },
-      { type: CareMilestoneType.WEEK4_REVIEW, week: 4 },
-      { type: CareMilestoneType.MIDPOINT, week: 8 },
-      { type: CareMilestoneType.WEEK12_REASSESS, week: 12 },
-      { type: CareMilestoneType.FINAL, week: 16 },
-    ]
+    // Single source of truth: the SAME milestone catalog the API serves —
+    // a week changed in service.ts can never drift from the seeded rows.
+    const MILESTONES = DEFAULT_MILESTONES.map((type) => ({ type, week: MILESTONE_CATALOG[type].week }))
     const cycles = [
       { residentId: createdResidents[0]!, week: 12 }, // Elena — reorientation
       { residentId: createdResidents[1]!, week: 8 }, //  Rosa  — on the midpoint
@@ -444,7 +445,9 @@ async function main(): Promise<void> {
     // ing(code, es, en, qty, unit) — per single serving; drives the MRP list.
     const ing = (code: string, nameEs: string, nameEn: string, qty: number, unit: string) => ({ code, nameEs, nameEn, qty, unit })
     const dishes: Array<{ code: string; nameEs: string; nameEn: string; texture: DishTexture; allergens: string[]; attributes?: object; ingredients: object[] }> = [
-      { code: 'AVENA_FRUTA', nameEs: 'Avena con fruta', nameEn: 'Oatmeal with fruit', texture: DishTexture.SOFT, allergens: ['GLUTEN'], ingredients: [ing('AVENA', 'Avena', 'Oats', 60, 'g'), ing('PLATANO', 'Plátano', 'Banana', 80, 'g'), ing('LECHE', 'Leche', 'Milk', 200, 'ml')] },
+      // Contains 200 ml milk → DAIRY must be declared or the validator would
+      // green-light it for a lactose-intolerant resident.
+      { code: 'AVENA_FRUTA', nameEs: 'Avena con fruta', nameEn: 'Oatmeal with fruit', texture: DishTexture.SOFT, allergens: ['GLUTEN', 'DAIRY'], ingredients: [ing('AVENA', 'Avena', 'Oats', 60, 'g'), ing('PLATANO', 'Plátano', 'Banana', 80, 'g'), ing('LECHE', 'Leche', 'Milk', 200, 'ml')] },
       { code: 'HUEVOS_REVUELTOS', nameEs: 'Huevos revueltos', nameEn: 'Scrambled eggs', texture: DishTexture.SOFT, allergens: ['EGG'], ingredients: [ing('HUEVO', 'Huevo', 'Egg', 2, 'pza'), ing('ACEITE', 'Aceite', 'Oil', 5, 'ml')] },
       { code: 'YOGUR_NUEZ', nameEs: 'Yogur con nuez y miel', nameEn: 'Yogurt with nuts & honey', texture: DishTexture.SOFT, allergens: ['DAIRY', 'NUTS'], attributes: { highSugar: true }, ingredients: [ing('YOGUR', 'Yogur', 'Yogurt', 150, 'g'), ing('NUEZ', 'Nuez', 'Walnuts', 20, 'g'), ing('MIEL', 'Miel', 'Honey', 15, 'g')] },
       { code: 'POLLO_VERDURAS', nameEs: 'Pollo con verduras al vapor', nameEn: 'Chicken with steamed vegetables', texture: DishTexture.NORMAL, allergens: [], ingredients: [ing('POLLO', 'Pollo', 'Chicken', 150, 'g'), ing('ZANAHORIA', 'Zanahoria', 'Carrot', 80, 'g'), ing('CALABAZA', 'Calabaza', 'Squash', 80, 'g')] },
@@ -481,8 +484,10 @@ async function main(): Promise<void> {
   const existingMenu = await prisma.menuEntry.count()
   if (existingMenu === 0) {
     const nutriId = users.get(Role.NUTRITIONIST)!
-    const today = new Date()
-    const day = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()))
+    // The facility's business date (org timezone) — must match what the menu
+    // endpoints resolve as "today", or an evening seed run would put the demo
+    // matrix on a day the panels never query.
+    const day = dateOnlyInTz(new Date(), 'America/Mexico_City')
     const dishByCode = new Map((await prisma.dish.findMany({ where: { orgId: org.id }, select: { id: true, code: true } })).map((d) => [d.code, d.id]))
     const slot = (residentIdx: number, when: Date, mealType: MealType, code: string) => ({
       orgId: org.id,

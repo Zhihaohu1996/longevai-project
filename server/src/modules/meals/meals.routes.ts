@@ -2,11 +2,12 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { AuditAction, MealType, Prisma } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
-import { appendAudit } from '../../lib/audit.js'
+import { appendAuditFromReq } from '../../lib/audit.js'
 import { notFound } from '../../lib/errors.js'
 import { PageQuery, paginated } from '../../lib/pagination.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
 import { evaluateAndPersistAlerts } from '../alerts/service.js'
+import { orgToday } from '../../lib/business-date.js'
 
 /**
  * Meal adherence — how much of a served meal a resident actually ate. This is
@@ -21,10 +22,19 @@ const ListQuery = PageQuery.extend({
   mealType: z.nativeEnum(MealType).optional(),
 })
 
+const CLOCK_SKEW_MS = 5 * 60 * 1000
+
 const CreateBody = z.object({
   mealType: z.nativeEnum(MealType),
   percent: z.number().int().min(0).max(100),
-  date: z.coerce.date().optional(), // defaults to today (UTC date)
+  // Defaults to the FACILITY's today (org timezone). A future date would sit
+  // on tomorrow's unique (resident, date, meal) slot and later be silently
+  // overwritten by the real record — reject it up front.
+  date: z.coerce
+    .date()
+    .refine((d) => d.getTime() <= Date.now() + 24 * 60 * 60 * 1000 + CLOCK_SKEW_MS, 'date cannot be in the future')
+    .refine((d) => d >= new Date('2000-01-01'), 'date is implausibly old')
+    .optional(),
   note: z.string().max(255).optional(),
 })
 
@@ -100,13 +110,10 @@ export async function mealRoutes(app: FastifyInstance): Promise<void> {
       const user = req.user!
       await assertResidentInScope(req, residentId)
 
-      const resident = await prisma.resident.findFirst({
-        where: { id: residentId, orgId: user.orgId },
-        select: { id: true },
-      })
-      if (!resident) throw notFound('Resident not found')
 
-      const date = dateOnly(body.date ?? new Date())
+      // Facility-local business date — dinner logged at 19:00 in a UTC-6 home
+      // must not land on tomorrow's slot (UTC is already past midnight).
+      const date = body.date ? dateOnly(body.date) : await orgToday(user.orgId)
 
       // One row per (resident, date, mealType): re-recording corrects the entry.
       const existing = await prisma.mealAdherence.findUnique({
@@ -133,17 +140,12 @@ export async function mealRoutes(app: FastifyInstance): Promise<void> {
         select: MEAL_SELECT,
       })
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: existing ? AuditAction.UPDATE : AuditAction.CREATE,
         entityType: 'MealAdherence',
         entityId: row.id,
-        actorUserId: user.id,
-        actorRole: user.role,
         // Codes only — never the intake value.
         metadata: { residentId, mealType: body.mealType },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       // Low intake is half of the flagship conflict — re-check the rules now.

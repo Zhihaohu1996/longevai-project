@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { AuditAction, Role, Prisma } from '@prisma/client'
+import type { FastifyRequest } from 'fastify'
 import { prisma } from './prisma.js'
 import { logger } from './logger.js'
 
@@ -133,4 +134,24 @@ export async function verifyAuditChain(orgId: string): Promise<{ ok: boolean; br
     prevHash = row.hash
   }
   return { ok: true }
+}
+
+/**
+ * appendAudit with the actor/request boilerplate pulled from the request —
+ * the standard form for authenticated route handlers (requireAuth guarantees
+ * req.user). Keeps 30+ call sites down to the four fields that actually vary.
+ */
+export async function appendAuditFromReq(
+  req: FastifyRequest,
+  entry: Pick<AuditEntry, 'action' | 'entityType' | 'entityId' | 'metadata'>,
+): Promise<void> {
+  const user = req.user!
+  await appendAudit({
+    orgId: user.orgId,
+    actorUserId: user.id,
+    actorRole: user.role,
+    ip: req.ip,
+    userAgent: req.headers['user-agent'],
+    ...entry,
+  })
 }

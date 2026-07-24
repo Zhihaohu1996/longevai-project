@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { AuditAction, AssessmentType, Prisma } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
-import { appendAudit } from '../../lib/audit.js'
+import { appendAuditFromReq } from '../../lib/audit.js'
 import { notFound } from '../../lib/errors.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
 
@@ -95,11 +95,6 @@ export async function assessmentRoutes(app: FastifyInstance): Promise<void> {
       const user = req.user!
       await assertResidentInScope(req, residentId)
 
-      const resident = await prisma.resident.findFirst({
-        where: { id: residentId, orgId: user.orgId },
-        select: { id: true },
-      })
-      if (!resident) throw notFound('Resident not found')
 
       const created = await prisma.assessment.create({
         data: {
@@ -115,17 +110,12 @@ export async function assessmentRoutes(app: FastifyInstance): Promise<void> {
         select: SELECT,
       })
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.CREATE,
         entityType: 'Assessment',
         entityId: created.id,
-        actorUserId: user.id,
-        actorRole: user.role,
         // Code + type only — never the score value (that's clinical PHI).
         metadata: { residentId, type: body.type },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       return reply.status(201).send(toDTO(created))

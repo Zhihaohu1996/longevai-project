@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { AuditAction, VitalType, Prisma } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
-import { appendAudit } from '../../lib/audit.js'
+import { appendAuditFromReq } from '../../lib/audit.js'
 import { notFound } from '../../lib/errors.js'
 import { PageQuery, paginated } from '../../lib/pagination.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
@@ -24,11 +24,21 @@ const ListQuery = PageQuery.extend({
   type: z.nativeEnum(VitalType).optional(),
 })
 
+const CLOCK_SKEW_MS = 5 * 60 * 1000
+
 const CreateBody = z.object({
   type: z.nativeEnum(VitalType),
   value: z.number().finite(),
   unit: z.string().min(1).max(16),
-  measuredAt: z.coerce.date().optional(), // defaults to now
+  // Defaults to now. A future timestamp would become the immovable "latest"
+  // reading (masking every real one until wall-clock catches up) and there is
+  // no update/delete endpoint to correct it — reject it at the gate, exactly
+  // like assessments do.
+  measuredAt: z.coerce
+    .date()
+    .refine((d) => d.getTime() <= Date.now() + CLOCK_SKEW_MS, 'measuredAt cannot be in the future')
+    .refine((d) => d >= new Date('2000-01-01'), 'measuredAt is implausibly old')
+    .optional(),
   note: z.string().max(255).optional(),
 })
 
@@ -103,14 +113,6 @@ export async function vitalRoutes(app: FastifyInstance): Promise<void> {
 
       await assertResidentInScope(req, residentId)
 
-      // The resident must belong to the caller's org (scope check above only
-      // proves linkage for resident-scoped roles; confirm existence in-org).
-      const resident = await prisma.resident.findFirst({
-        where: { id: residentId, orgId: user.orgId },
-        select: { id: true },
-      })
-      if (!resident) throw notFound('Resident not found')
-
       const created = await prisma.vitalSign.create({
         data: {
           orgId: user.orgId,
@@ -133,18 +135,13 @@ export async function vitalRoutes(app: FastifyInstance): Promise<void> {
         },
       })
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.CREATE,
         entityType: 'VitalSign',
         entityId: created.id,
-        actorUserId: user.id,
-        actorRole: user.role,
         // The vital's numeric value is PHI — record only that a reading of this
         // type was taken, never the value itself.
         metadata: { residentId, type: created.type },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       // Auto-evaluate the conflict rules now that a new reading exists. A low

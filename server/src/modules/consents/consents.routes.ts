@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { AuditAction, ConsentType } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
-import { appendAudit } from '../../lib/audit.js'
+import { appendAuditFromReq } from '../../lib/audit.js'
 import { notFound } from '../../lib/errors.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
 import { consentStatus } from './service.js'
@@ -50,11 +50,6 @@ export async function consentRoutes(app: FastifyInstance): Promise<void> {
       const user = req.user!
       await assertResidentInScope(req, residentId)
 
-      const resident = await prisma.resident.findFirst({
-        where: { id: residentId, orgId: user.orgId },
-        select: { id: true },
-      })
-      if (!resident) throw notFound('Resident not found')
 
       const created = await prisma.consent.create({
         data: {
@@ -68,17 +63,12 @@ export async function consentRoutes(app: FastifyInstance): Promise<void> {
         select: { id: true, type: true, grantedAt: true, grantedByName: true },
       })
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.CREATE,
         entityType: 'Consent',
         entityId: created.id,
-        actorUserId: user.id,
-        actorRole: user.role,
         // Type + resident linkage only — the signer's name is personal data.
         metadata: { residentId, type: body.type },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       return reply.status(201).send(created)
@@ -105,16 +95,11 @@ export async function consentRoutes(app: FastifyInstance): Promise<void> {
         select: { id: true, type: true, revokedAt: true },
       })
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.UPDATE,
         entityType: 'Consent',
         entityId: id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { residentId: existing.residentId, type: existing.type, revoked: true },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       return updated

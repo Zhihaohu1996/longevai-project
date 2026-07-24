@@ -71,7 +71,17 @@ export async function buildApp(): Promise<FastifyInstance> {
     const origin = req.headers.origin
     if (!origin) return // non-browser client (curl, server-to-server)
     const host = req.headers.host
-    if (host && !origin.endsWith(host)) {
+    if (!host) return
+    // EXACT host comparison — a suffix match (`endsWith`) would accept
+    // `https://evil-ourdomain.com` for host `ourdomain.com`.
+    let originHost: string
+    try {
+      originHost = new URL(origin).host
+    } catch {
+      req.log.warn({ origin, host }, 'malformed Origin on mutation blocked')
+      throw forbidden('Cross-origin request rejected')
+    }
+    if (originHost !== host) {
       req.log.warn({ origin, host }, 'cross-origin mutation blocked')
       throw forbidden('Cross-origin request rejected')
     }

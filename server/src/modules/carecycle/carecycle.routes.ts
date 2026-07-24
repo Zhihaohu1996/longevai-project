@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { AssessmentType, AuditAction, CareCycleStatus, Prisma } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
-import { appendAudit } from '../../lib/audit.js'
+import { appendAuditFromReq } from '../../lib/audit.js'
 import { notFound, conflict } from '../../lib/errors.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
 import { toCareCycleDTO, DEFAULT_MILESTONES, MILESTONE_CATALOG, currentWeek } from './service.js'
@@ -131,9 +131,6 @@ export async function carecycleRoutes(app: FastifyInstance): Promise<void> {
       const user = req.user!
       await assertResidentInScope(req, residentId)
 
-      const resident = await prisma.resident.findFirst({ where: { id: residentId, orgId: user.orgId }, select: { id: true } })
-      if (!resident) throw notFound('Resident not found')
-
       const startDate = body.startDate ?? new Date()
       if (startDate.getTime() > Date.now() + CLOCK_SKEW_MS) throw conflict('startDate cannot be in the future')
 
@@ -176,16 +173,11 @@ export async function carecycleRoutes(app: FastifyInstance): Promise<void> {
         throw e
       }
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.CREATE,
         entityType: 'CareCycle',
         entityId: created.id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { residentId, cycleNumber },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
       return reply.status(201).send(toCareCycleDTO(created))
     },
@@ -203,22 +195,26 @@ export async function carecycleRoutes(app: FastifyInstance): Promise<void> {
       if (!existing) throw notFound('Care cycle not found')
 
       // Keep activeKey in sync with status so the DB "one ACTIVE per resident"
-      // constraint frees up when a cycle closes / discharges.
-      const updated = await prisma.careCycle.update({
-        where: { id },
-        data: { status: body.status, activeKey: body.status === CareCycleStatus.ACTIVE ? existing.residentId : null },
-        select: { id: true, residentId: true, cycleNumber: true, status: true, startDate: true, lengthWeeks: true, ...CYCLE_INCLUDE },
-      })
-      await appendAudit({
-        orgId: user.orgId,
+      // constraint frees up when a cycle closes / discharges. Re-activating
+      // while ANOTHER cycle is active hits that same constraint → 409, not 500.
+      let updated
+      try {
+        updated = await prisma.careCycle.update({
+          where: { id },
+          data: { status: body.status, activeKey: body.status === CareCycleStatus.ACTIVE ? existing.residentId : null },
+          select: { id: true, residentId: true, cycleNumber: true, status: true, startDate: true, lengthWeeks: true, ...CYCLE_INCLUDE },
+        })
+      } catch (e) {
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+          throw conflict('Resident already has an active care cycle')
+        }
+        throw e
+      }
+      await appendAuditFromReq(req, {
         action: AuditAction.UPDATE,
         entityType: 'CareCycle',
         entityId: id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { residentId: existing.residentId, status: body.status },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
       return toCareCycleDTO(updated)
     },
@@ -239,16 +235,11 @@ export async function carecycleRoutes(app: FastifyInstance): Promise<void> {
         where: { id },
         data: { completedAt: body.completed ? new Date() : null },
       })
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.UPDATE,
         entityType: 'CareMilestone',
         entityId: id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { residentId: existing.residentId, completed: body.completed },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       const cycle = await prisma.careCycle.findFirstOrThrow({

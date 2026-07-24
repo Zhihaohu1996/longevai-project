@@ -2,8 +2,8 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { AuditAction, AlertStatus, AlertSeverity, Prisma } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
-import { appendAudit } from '../../lib/audit.js'
-import { notFound } from '../../lib/errors.js'
+import { appendAuditFromReq } from '../../lib/audit.js'
+import { notFound, conflict } from '../../lib/errors.js'
 import { PageQuery, paginated } from '../../lib/pagination.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
 import { ALERT_SELECT, toAlertDTO, evaluateAndPersistAlerts } from './service.js'
@@ -100,13 +100,19 @@ export async function alertRoutes(app: FastifyInstance): Promise<void> {
 
       const existing = await prisma.alert.findFirst({
         where: { id, orgId: user.orgId },
-        select: { id: true },
+        select: { id: true, residentId: true, ruleCode: true },
       })
       if (!existing) throw notFound('Alert not found')
 
-      // Leaving OPEN frees the uniqueness slot so a future evaluation may
-      // legitimately raise the same rule again for this resident.
-      const data: Prisma.AlertUpdateInput = { status, openKey: null }
+      // The uniqueness slot must stay held while the alert is still ACTIVE
+      // (ACKNOWLEDGED is still live on every dashboard); otherwise the very
+      // next auto-evaluation re-raises a duplicate of an alert someone just
+      // acknowledged. The slot frees only on RESOLVED/DISMISSED — after which
+      // a persistent condition legitimately gets a FRESH alert.
+      const data: Prisma.AlertUpdateInput = {
+        status,
+        openKey: status === AlertStatus.ACKNOWLEDGED ? `${user.orgId}:${existing.residentId}:${existing.ruleCode}` : null,
+      }
       if (status === AlertStatus.ACKNOWLEDGED) {
         data.acknowledgedById = user.id
         data.acknowledgedAt = new Date()
@@ -114,18 +120,23 @@ export async function alertRoutes(app: FastifyInstance): Promise<void> {
         data.resolvedAt = new Date()
       }
 
-      const updated = await prisma.alert.update({ where: { id }, data, select: ALERT_SELECT })
+      let updated
+      try {
+        updated = await prisma.alert.update({ where: { id }, data, select: ALERT_SELECT })
+      } catch (e) {
+        // Re-opening a resolved alert while a NEWER active row exists for the
+        // same rule — the newer one owns the slot; this is a conflict, not a 500.
+        if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+          throw conflict('An active alert for this rule already exists')
+        }
+        throw e
+      }
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.UPDATE,
         entityType: 'Alert',
         entityId: id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { status },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       return toAlertDTO(updated)

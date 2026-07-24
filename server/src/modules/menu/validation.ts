@@ -109,13 +109,18 @@ export function validateDish(restrictions: RestrictionRow[], dish: DishRow): Men
       case RestrictionType.TEXTURE: {
         const required = REQUIRED_TEXTURE[r.code]
         if (required !== undefined && TEXTURE_RANK[dish.texture] < required) {
+          // Name the dish's ACTUAL texture — a SOFT dish failing a PUREED
+          // requirement must not be reported as "regular-texture".
+          const actual = dish.texture === DishTexture.SOFT
+            ? { es: 'suave', en: 'soft' }
+            : { es: 'normal', en: 'regular' }
           issues.push({
             severity: 'CONFLICT',
             restrictionType: r.type,
             restrictionCode: r.code,
             message: {
-              es: `Disfagia: requiere textura ${required === 2 ? 'papilla' : 'suave'} y el platillo es de textura normal`,
-              en: `Dysphagia: requires ${required === 2 ? 'pureed' : 'soft'} texture and the dish is regular-texture`,
+              es: `Disfagia: requiere textura ${required === 2 ? 'papilla' : 'suave'} y el platillo es de textura ${actual.es}`,
+              en: `Dysphagia: requires ${required === 2 ? 'pureed' : 'soft'} texture and the dish is ${actual.en}-texture`,
             },
           })
         }

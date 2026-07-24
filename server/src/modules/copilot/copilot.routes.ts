@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { AuditAction, ConsentType } from '@prisma/client'
-import { appendAudit } from '../../lib/audit.js'
+import { appendAuditFromReq } from '../../lib/audit.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
 import { hasActiveConsent, allResidentsConsent } from '../consents/service.js'
 import { buildCopilotContext } from './context.js'
@@ -56,19 +56,14 @@ export async function copilotRoutes(app: FastifyInstance): Promise<void> {
 
       const result = await answerQuestion(question, ctx, { aiTransferBlocked })
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.READ,
         entityType: 'Copilot',
         entityId: residentId ?? 'org',
-        actorUserId: user.id,
-        actorRole: user.role,
         // Provider + scope only — never the question or any clinical value.
         // aiTransferBlocked records the LFPDPPP decision (was an external AI
         // transfer withheld for lack of consent) — a compliance-relevant fact.
         metadata: { provider: result.provider, scope: residentId ? 'resident' : 'org', degraded: result.degraded ?? false, aiTransferBlocked },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       return {

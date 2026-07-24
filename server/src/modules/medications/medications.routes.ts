@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { AuditAction, Prisma } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
-import { appendAudit } from '../../lib/audit.js'
+import { appendAuditFromReq } from '../../lib/audit.js'
 import { notFound } from '../../lib/errors.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
 import { evaluateAndPersistAlerts } from '../alerts/service.js'
@@ -81,8 +81,6 @@ export async function medicationRoutes(app: FastifyInstance): Promise<void> {
       const user = req.user!
       await assertResidentInScope(req, residentId)
 
-      const resident = await prisma.resident.findFirst({ where: { id: residentId, orgId: user.orgId }, select: { id: true } })
-      if (!resident) throw notFound('Resident not found')
 
       const created = await prisma.medication.create({
         data: {
@@ -101,16 +99,11 @@ export async function medicationRoutes(app: FastifyInstance): Promise<void> {
         select: SELECT,
       })
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.CREATE,
         entityType: 'Medication',
         entityId: created.id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { residentId, code: body.code }, // code + dose are clinical; code alone is enough to trace
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       // A new prescription is a new input to the rules (e.g. metformin + low
@@ -149,16 +142,11 @@ export async function medicationRoutes(app: FastifyInstance): Promise<void> {
 
       const updated = await prisma.medication.update({ where: { id }, data, select: SELECT })
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.UPDATE,
         entityType: 'Medication',
         entityId: id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { residentId: existing.residentId, ...(body.isActive !== undefined ? { isActive: body.isActive } : {}) },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       try {

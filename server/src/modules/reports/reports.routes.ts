@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { AuditAction, AlertStatus, Prisma, Role, RiskLevel } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
-import { appendAudit } from '../../lib/audit.js'
+import { appendAuditFromReq } from '../../lib/audit.js'
 import { notFound, badRequest } from '../../lib/errors.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
 import { ALERT_SELECT, toAlertDTO } from '../alerts/service.js'
@@ -147,16 +147,11 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
       const { resident, vitals, meals, medications, alertRows, avgAdherence } =
         await assembleReport(user.orgId, residentId)
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.EXPORT,
         entityType: 'ResidentReport',
         entityId: resident.id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { residentId },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       return {
@@ -232,16 +227,11 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
         { aiTransferBlocked },
       )
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.EXPORT,
         entityType: 'ResidentReportPdf',
         entityId: resident.id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { residentId, lang },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       const doc = renderReportPdf({
@@ -348,18 +338,13 @@ export async function reportRoutes(app: FastifyInstance): Promise<void> {
           user.id,
         )
 
-        await appendAudit({
-          orgId: user.orgId,
+        await appendAuditFromReq(req, {
           action: AuditAction.EXPORT,
           entityType: 'ReportDelivery',
           entityId: delivery.id,
-          actorUserId: user.id,
-          actorRole: user.role,
           // Provider + resident linkage only — the recipient address is
           // itself personal data and lives in the delivery record, not here.
           metadata: { residentId, provider: delivery.provider },
-          ip: req.ip,
-          userAgent: req.headers['user-agent'],
         })
 
         // Never expose the server filesystem path to the client.

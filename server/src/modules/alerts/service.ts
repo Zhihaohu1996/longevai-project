@@ -59,27 +59,67 @@ export interface EvaluateActor {
   userAgent?: string | undefined
 }
 
+/** Severity rank for escalation checks (INFO < WARNING < CRITICAL). */
+const SEVERITY_RANK: Record<AlertSeverity, number> = {
+  [AlertSeverity.INFO]: 0,
+  [AlertSeverity.WARNING]: 1,
+  [AlertSeverity.CRITICAL]: 2,
+}
+
 /**
  * Run the rule engine for one resident and persist the alerts that are new.
- * Returns the rows created plus how many fires were skipped as duplicates.
+ * An ACTIVE (OPEN or ACKNOWLEDGED) alert for the same rule is never duplicated;
+ * instead its severity/evidence are refreshed when the engine's verdict
+ * changed, and an ESCALATION (e.g. WARNING→CRITICAL after a prescription)
+ * re-opens an acknowledged alert — worse news needs fresh eyes.
  */
 export async function evaluateAndPersistAlerts(
   actor: EvaluateActor,
-): Promise<{ created: AlertRow[]; duplicatesSkipped: number }> {
+): Promise<{ created: AlertRow[]; duplicatesSkipped: number; updated: number }> {
   const { orgId, residentId, actorUserId, actorRole, ip, userAgent } = actor
   const ctx = await buildResidentContext(orgId, residentId)
   const drafts = evaluateRules(ctx)
 
   const created: AlertRow[] = []
   let duplicatesSkipped = 0
+  let updated = 0
 
   for (const d of drafts) {
     const dup = await prisma.alert.findFirst({
-      where: { orgId, residentId, ruleCode: d.ruleCode, status: AlertStatus.OPEN },
-      select: { id: true },
+      where: { orgId, residentId, ruleCode: d.ruleCode, status: { in: [AlertStatus.OPEN, AlertStatus.ACKNOWLEDGED] } },
+      select: { id: true, severity: true, status: true, evidence: true },
     })
     if (dup) {
-      duplicatesSkipped += 1
+      const severityChanged = dup.severity !== (d.severity as AlertSeverity)
+      const evidenceChanged = JSON.stringify(dup.evidence ?? {}) !== JSON.stringify(d.evidence ?? {})
+      if (severityChanged || evidenceChanged) {
+        const escalated = SEVERITY_RANK[d.severity as AlertSeverity] > SEVERITY_RANK[dup.severity]
+        await prisma.alert.update({
+          where: { id: dup.id },
+          data: {
+            severity: d.severity as AlertSeverity,
+            evidence: d.evidence as Prisma.InputJsonValue,
+            // An escalated acknowledged alert goes back to OPEN.
+            ...(escalated && dup.status === AlertStatus.ACKNOWLEDGED ? { status: AlertStatus.OPEN } : {}),
+          },
+        })
+        await appendAudit({
+          orgId,
+          action: AuditAction.UPDATE,
+          entityType: 'Alert',
+          entityId: dup.id,
+          actorUserId,
+          actorRole,
+          // Codes only — never the resident's clinical values.
+          metadata: { residentId, ruleCode: d.ruleCode, severity: d.severity, escalated },
+          ip,
+          userAgent,
+        })
+        updated += 1
+        if (escalated) publishAlertsRaised(orgId, residentId, 1)
+      } else {
+        duplicatesSkipped += 1
+      }
       continue
     }
 
@@ -131,5 +171,5 @@ export async function evaluateAndPersistAlerts(
   // alert is already safely persisted regardless of who is listening.
   publishAlertsRaised(orgId, residentId, created.length)
 
-  return { created, duplicatesSkipped }
+  return { created, duplicatesSkipped, updated }
 }

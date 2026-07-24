@@ -6,6 +6,7 @@
  */
 import { prisma } from '../../lib/prisma.js'
 import { notFound } from '../../lib/errors.js'
+import { latestVitalsPerType } from '../../lib/latest.js'
 import type {
   MealAdherenceSnapshot,
   MedicationSnapshot,
@@ -15,9 +16,6 @@ import type {
 
 /** How many recent meal-adherence rows feed the intake average (~6 days x 3). */
 export const MEAL_ADHERENCE_WINDOW = 18
-
-/** How many recent vital rows to scan when reducing to the latest per type. */
-export const VITALS_SCAN_WINDOW = 40
 
 export async function buildResidentContext(
   orgId: string,
@@ -29,7 +27,7 @@ export async function buildResidentContext(
   })
   if (!resident) throw notFound('Resident not found')
 
-  const [meds, meals, vitalRows] = await Promise.all([
+  const [meds, meals, latestVitals] = await Promise.all([
     prisma.medication.findMany({
       where: { residentId, orgId, isActive: true },
       select: { code: true, name: true, doseMg: true, frequencyPerDay: true },
@@ -40,12 +38,12 @@ export async function buildResidentContext(
       take: MEAL_ADHERENCE_WINDOW,
       select: { date: true, mealType: true, percent: true },
     }),
-    prisma.vitalSign.findMany({
-      where: { residentId, orgId },
-      orderBy: { measuredAt: 'desc' },
-      take: VITALS_SCAN_WINDOW,
-      select: { type: true, value: true, unit: true, measuredAt: true },
-    }),
+    // One findFirst per type — the SAME genuinely-latest-per-type the report
+    // and copilot read. The old newest-40-rows scan silently evicted a type
+    // once another was recorded frequently (hourly HR pushed yesterday's
+    // glucose out of the window), so the safety engine and the clinical
+    // report could describe different realities.
+    latestVitalsPerType(orgId, residentId),
   ])
 
   const medications: MedicationSnapshot[] = meds.map((m) => ({
@@ -61,12 +59,9 @@ export async function buildResidentContext(
     percent: m.percent,
   }))
 
-  // Reduce to the latest reading per vital type (rows come back newest-first).
-  const latestByType = new Map<string, (typeof vitalRows)[number]>()
-  for (const v of vitalRows) if (!latestByType.has(v.type)) latestByType.set(v.type, v)
-  const vitals: VitalSnapshot[] = [...latestByType.values()].map((v) => ({
+  const vitals: VitalSnapshot[] = latestVitals.map((v) => ({
     type: v.type,
-    value: Number(v.value),
+    value: v.value,
     unit: v.unit,
     measuredAt: v.measuredAt.toISOString(),
   }))

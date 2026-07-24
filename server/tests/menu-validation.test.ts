@@ -52,6 +52,14 @@ describe('validateDish', () => {
     expect(validateDish(soft, dish({ texture: DishTexture.PUREED })).status).toBe('OK')
   })
 
+  it('names the dish ACTUAL texture in the conflict message (a SOFT dish is not "regular")', () => {
+    const pureed = [{ type: RestrictionType.TEXTURE, code: 'PUREED_TEXTURE' }]
+    const v = validateDish(pureed, dish({ texture: DishTexture.SOFT }))
+    expect(v.status).toBe('CONFLICT')
+    expect(v.issues[0]!.message.en).toContain('soft-texture')
+    expect(v.issues[0]!.message.es).toContain('textura suave')
+  })
+
   it('treats a PREFERENCE violation as REVIEW (amber), never a hard block', () => {
     const v = validateDish(
       [{ type: RestrictionType.PREFERENCE, code: 'NO_RED_MEAT' }],

@@ -225,6 +225,36 @@ describe('MENU — the kitchen cross-validator surface', () => {
   })
 })
 
+describe('ALERT LIFECYCLE — acknowledging must not spawn duplicates', () => {
+  it('rejects a future-dated vital (it would mask every newer real reading)', async () => {
+    const future = new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString()
+    expect(await status(cookies.enfermeria, 'POST', `/residents/${miguelId}/vitals`, { type: 'GLUCOSE', value: 100, unit: 'mg/dL', measuredAt: future })).toBe(422)
+  })
+
+  it('re-evaluation after an ACK refreshes the same alert instead of duplicating it', async () => {
+    // Miguel's metformin/low-intake CRITICAL is a persistent condition.
+    const list = (await inj(cookies.geriatra, 'GET', '/alerts').then((r) => r.json())).data as Array<{ id: string; ruleCode: string; residentId: string; status: string }>
+    const target = list.find((a) => a.residentId === miguelId && a.ruleCode === 'HYPOGLYCEMIA_RISK_METFORMIN_LOW_INTAKE')
+    expect(target).toBeDefined()
+    const countFor = (rows: typeof list) => rows.filter((a) => a.residentId === miguelId && a.ruleCode === target!.ruleCode).length
+    expect(countFor(list)).toBe(1)
+
+    // Acknowledge, then force a re-evaluation (what any meal/vital write does).
+    expect(await status(cookies.geriatra, 'PATCH', `/alerts/${target!.id}`, { status: 'ACKNOWLEDGED' })).toBe(200)
+    expect(await status(cookies.geriatra, 'POST', `/residents/${miguelId}/alerts/evaluate`)).toBe(200)
+    const after = (await inj(cookies.geriatra, 'GET', '/alerts').then((r) => r.json())).data as typeof list
+    expect(countFor(after)).toBe(1) // still ONE active alert, not two
+
+    // Resolving frees the slot; the persistent condition then legitimately
+    // raises a FRESH open alert (201 = created) — restoring the demo baseline.
+    expect(await status(cookies.geriatra, 'PATCH', `/alerts/${target!.id}`, { status: 'RESOLVED' })).toBe(200)
+    expect(await status(cookies.geriatra, 'POST', `/residents/${miguelId}/alerts/evaluate`)).toBe(201)
+    const restored = (await inj(cookies.geriatra, 'GET', '/alerts').then((r) => r.json())).data as typeof list
+    expect(countFor(restored)).toBe(1)
+    expect(restored.find((a) => a.residentId === miguelId && a.ruleCode === target!.ruleCode)!.status).toBe('OPEN')
+  })
+})
+
 describe('OWNER — the only admin', () => {
   it('can provision users and read the audit log', async () => {
     expect(await status(cookies.owner, 'GET', '/users')).toBe(200)

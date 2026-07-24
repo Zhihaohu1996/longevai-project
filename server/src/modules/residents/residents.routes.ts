@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { AuditAction, RiskLevel, Prisma } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
-import { appendAudit } from '../../lib/audit.js'
+import { appendAuditFromReq } from '../../lib/audit.js'
 import { notFound, forbidden } from '../../lib/errors.js'
 import { env } from '../../config/env.js'
 import { PageQuery, paginated } from '../../lib/pagination.js'
@@ -117,15 +117,10 @@ export async function residentRoutes(app: FastifyInstance): Promise<void> {
       })
       if (!resident) throw notFound('Resident not found')
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.READ,
         entityType: 'Resident',
         entityId: id,
-        actorUserId: user.id,
-        actorRole: user.role,
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       return resident
@@ -154,16 +149,11 @@ export async function residentRoutes(app: FastifyInstance): Promise<void> {
         select: detailSelect,
       })
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.CREATE,
         entityType: 'Resident',
         entityId: resident.id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { isSynthetic: resident.isSynthetic },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       return reply.status(201).send(resident)
@@ -193,17 +183,12 @@ export async function residentRoutes(app: FastifyInstance): Promise<void> {
         select: detailSelect,
       })
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.UPDATE,
         entityType: 'Resident',
         entityId: id,
-        actorUserId: user.id,
-        actorRole: user.role,
         // Field NAMES only — never the old/new PHI values.
         metadata: { changed: Object.keys(body) },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
 
       return resident

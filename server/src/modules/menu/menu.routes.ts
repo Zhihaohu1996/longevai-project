@@ -2,11 +2,13 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { AuditAction, MealType, RestrictionType, Prisma } from '@prisma/client'
 import { prisma } from '../../lib/prisma.js'
-import { appendAudit } from '../../lib/audit.js'
+import { appendAuditFromReq } from '../../lib/audit.js'
 import { notFound } from '../../lib/errors.js'
 import { requireAuth, requirePermission, assertResidentInScope } from '../rbac/guard.js'
+import { can } from '../rbac/permissions.js'
 import { validateDish, type DishRow, type RestrictionRow } from './validation.js'
 import { buildShoppingList, deriveStockStatus, type IngredientLine, type MenuSlot } from './mrp.js'
+import { orgToday } from '../../lib/business-date.js'
 
 /**
  * Smart kitchen (Module 7) — dish catalog, dietary restrictions and the
@@ -85,7 +87,11 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
         orderBy: [{ type: 'asc' }, { code: 'asc' }],
         select: { id: true, type: true, code: true, note: true, createdAt: true },
       })
-      return { data: rows }
+      // The free-text note can carry clinical context ("DM2 on metformin…").
+      // The kitchen needs the CODES, never the clinical narrative — strip the
+      // note for roles without the clinical note:read permission.
+      const clinical = can(user.role, 'note:read')
+      return { data: rows.map((r) => (clinical ? r : { ...r, note: null })) }
     },
   )
 
@@ -97,23 +103,16 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
       const body = RestrictionBody.parse(req.body)
       const user = req.user!
       await assertResidentInScope(req, residentId)
-      const resident = await prisma.resident.findFirst({ where: { id: residentId, orgId: user.orgId }, select: { id: true } })
-      if (!resident) throw notFound('Resident not found')
 
       const created = await prisma.dietaryRestriction.create({
         data: { orgId: user.orgId, residentId, type: body.type, code: body.code, note: body.note, createdById: user.id },
         select: { id: true, type: true, code: true, note: true, createdAt: true },
       })
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.CREATE,
         entityType: 'DietaryRestriction',
         entityId: created.id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { residentId, type: body.type, code: body.code },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
       return reply.status(201).send(created)
     },
@@ -133,16 +132,11 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
         data: { isActive: body.isActive },
         select: { id: true, type: true, code: true, note: true, isActive: true },
       })
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.UPDATE,
         entityType: 'DietaryRestriction',
         entityId: id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { residentId: existing.residentId, isActive: body.isActive },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
       return updated
     },
@@ -172,7 +166,9 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
     async (req) => {
       const user = req.user!
       const { date } = MenuDay.parse(req.query)
-      const day = dateOnly(date ?? new Date())
+      // Default = the FACILITY's today (org timezone), not UTC's — otherwise
+      // the service list flips to tomorrow at 18:00 local in a UTC-6 facility.
+      const day = date ? dateOnly(date) : await orgToday(user.orgId)
 
       const [entries, restrictions] = await Promise.all([
         prisma.menuEntry.findMany({
@@ -224,7 +220,7 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
     async (req) => {
       const user = req.user!
       const { days } = ShoppingQuery.parse(req.query)
-      const today = dateOnly(new Date())
+      const today = await orgToday(user.orgId)
       const until = new Date(today.getTime() + days * 24 * 60 * 60 * 1000)
 
       const entries = await prisma.menuEntry.findMany({
@@ -248,7 +244,7 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
     { preHandler: [requireAuth, requirePermission('menu:read')] },
     async (req) => {
       const user = req.user!
-      const today = dateOnly(new Date())
+      const today = await orgToday(user.orgId)
       const until = new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)
       const [items, entries] = await Promise.all([
         prisma.inventoryItem.findMany({
@@ -302,16 +298,11 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
         data: { stockQty: body.stockQty, updatedById: user.id },
         select: { id: true, code: true, stockQty: true, minQty: true },
       })
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.UPDATE,
         entityType: 'InventoryItem',
         entityId: id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { code: existing.code, stockQty: body.stockQty },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
       const stockQty = updated.stockQty.toNumber()
       const minQty = updated.minQty.toNumber()
@@ -330,8 +321,6 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
       const body = AssignBody.parse(req.body)
       const user = req.user!
       await assertResidentInScope(req, residentId)
-      const resident = await prisma.resident.findFirst({ where: { id: residentId, orgId: user.orgId }, select: { id: true } })
-      if (!resident) throw notFound('Resident not found')
 
       const dish = await prisma.dish.findFirst({
         where: { orgId: user.orgId, code: body.dishCode, isActive: true },
@@ -353,16 +342,11 @@ export async function menuRoutes(app: FastifyInstance): Promise<void> {
       })
       const validation = validateDish(restrictions, toDishRow(dish))
 
-      await appendAudit({
-        orgId: user.orgId,
+      await appendAuditFromReq(req, {
         action: AuditAction.UPDATE,
         entityType: 'MenuEntry',
         entityId: entry.id,
-        actorUserId: user.id,
-        actorRole: user.role,
         metadata: { residentId, mealType: body.mealType, dishCode: dish.code, validation: validation.status },
-        ip: req.ip,
-        userAgent: req.headers['user-agent'],
       })
       return reply.status(201).send({ ...entry, dish: toDishDTO(dish), validation })
     },

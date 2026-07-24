@@ -54,8 +54,9 @@ export function requirePermission(permission: Permission) {
  *
  * A permission says "this role may read residents". This says "…but THIS user
  * may only read THESE residents". Call it in any route that takes a residentId.
- * Returns 404 (not 403) for an out-of-scope resident: telling a family member
- * "that resident exists but isn't yours" is itself a disclosure.
+ * Throws 403 with the SAME message for "doesn't exist" and "not yours", so a
+ * response can never confirm that a resident exists outside the caller's scope.
+ * (It also verifies org membership, so routes need no resident re-check.)
  */
 export async function assertResidentInScope(
   req: FastifyRequest,

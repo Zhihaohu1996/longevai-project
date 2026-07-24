@@ -1,5 +1,5 @@
 import { AssessmentType, VitalType } from '@prisma/client'
-import type { Bilingual } from './service.js'
+import { DAY_MS, utcMidnight, type Bilingual } from './service.js'
 
 /**
  * The 4-quadrant evolution report — the "signature output" of the 16-week
@@ -46,12 +46,6 @@ const VITAL_RANGES: Partial<Record<VitalType, [number, number]>> = {
   [VitalType.GLUCOSE]: [70, 130],
   [VitalType.SPO2]: [95, 100],
   [VitalType.HEART_RATE]: [60, 100],
-}
-
-const DAY_MS = 24 * 60 * 60 * 1000
-
-function utcMidnight(d: Date): number {
-  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
 }
 
 /** Cycle week (1-based) a timestamp falls in; null if before the cycle start. */
