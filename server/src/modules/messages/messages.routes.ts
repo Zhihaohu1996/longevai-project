@@ -22,7 +22,9 @@ const ResidentParam = z.object({ residentId: z.string().min(1).max(40) })
 
 const PostBody = z.object({
   category: z.nativeEnum(MessageCategory),
-  body: z.string().min(1).max(2000),
+  // Trim server-side so a whitespace-only body (which the client blocks) can't
+  // slip in via a direct POST and render as a blank bubble / SLA anchor.
+  body: z.string().trim().min(1).max(2000),
 })
 
 const SELECT = {
