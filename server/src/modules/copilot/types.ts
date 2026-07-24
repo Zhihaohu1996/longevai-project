@@ -54,8 +54,15 @@ export interface CopilotAnswer {
   provider: 'deterministic' | 'claude'
   model: string | null
   /** True when a Claude call was attempted but fell back to the deterministic
-   *  explainer (network/API error) — the copilot never dies on the user. */
+   *  explainer (network/API error, or the monthly spend cap) — the copilot
+   *  never dies on the user. */
   degraded?: boolean
+  /** Token usage of a real Claude call (absent for the deterministic path) —
+   *  drives the spend ledger. */
+  usage?: { inputTokens: number; outputTokens: number }
+  /** Version tag of the system prompt that produced a Claude answer — recorded
+   *  for auditability so a prompt change is always traceable. */
+  promptVersion?: string
 }
 
 export interface CopilotProvider {

@@ -39,6 +39,9 @@ const EnvSchema = z.object({
   ANTHROPIC_API_KEY: z.string().optional(),
   AI_MODEL_PRIMARY: z.string().default('claude-opus-4-8'),
   AI_MODEL_FAST: z.string().default('claude-sonnet-5'),
+  // Hard monthly cap on external AI spend per org. 0 = block ALL AI spend
+  // (fails closed — never "unlimited"); a positive number is the USD ceiling.
+  // nonnegative so it can never be disabled by a plausible typo.
   AI_MONTHLY_SPEND_CAP_USD: z.coerce.number().nonnegative().default(50),
 
   // Safety gates — see roadmap §9. Default CLOSED.

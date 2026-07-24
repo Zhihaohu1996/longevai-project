@@ -745,6 +745,25 @@ model FinancePeriod {
 // Governance
 // ---------------------------------------------------------------------------
 
+// AI spend ledger — one row per real Claude call (the deterministic fallback
+// never records). Feeds the monthly spend cap (AI_MONTHLY_SPEND_CAP_USD): a
+// call is DENIED (→ deterministic) once the org's month-to-date estimate
+// reaches the cap. Also the audit trail of what the external AI cost/consumed.
+// costUsdMicros = estimated USD × 1e6 (BigInt, no float drift).
+model AiSpend {
+  id            String   @id @default(cuid())
+  orgId         String
+  occurredAt    DateTime @default(now())
+  model         String   @db.VarChar(64)
+  inputTokens   Int
+  outputTokens  Int
+  costUsdMicros BigInt
+  promptVersion String   @db.VarChar(32)
+
+  @@index([orgId, occurredAt])
+  @@map("ai_spend")
+}
+
 // Append-only, hash-chained. Each row hashes its own content + prevHash, so a
 // silent edit or deletion breaks the chain and is detectable.
 // The application NEVER updates or deletes here; grant the DB user

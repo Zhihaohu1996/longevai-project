@@ -63,7 +63,8 @@ export async function copilotRoutes(app: FastifyInstance): Promise<void> {
         // Provider + scope only — never the question or any clinical value.
         // aiTransferBlocked records the LFPDPPP decision (was an external AI
         // transfer withheld for lack of consent) — a compliance-relevant fact.
-        metadata: { provider: result.provider, scope: residentId ? 'resident' : 'org', degraded: result.degraded ?? false, aiTransferBlocked },
+        // promptVersion ties a Claude answer to the exact prompt that made it.
+        metadata: { provider: result.provider, scope: residentId ? 'resident' : 'org', degraded: result.degraded ?? false, aiTransferBlocked, promptVersion: result.promptVersion ?? null },
       })
 
       return {

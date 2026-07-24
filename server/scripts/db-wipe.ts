@@ -26,6 +26,7 @@ const prisma = new PrismaClient()
 // Order matters only for readability — FK checks are disabled during the wipe.
 const TABLES = [
   'audit_logs',
+  'ai_spend',
   'alerts',
   'incidents',
   'assessments',
