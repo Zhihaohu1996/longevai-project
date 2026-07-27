@@ -307,7 +307,11 @@ describe('ALERT LIFECYCLE — acknowledging must not spawn duplicates', () => {
   })
 
   it('re-evaluation after an ACK refreshes the same alert instead of duplicating it', async () => {
-    // Miguel's metformin/low-intake CRITICAL is a persistent condition.
+    // Miguel's metformin/low-intake CRITICAL is a persistent condition. Alerts are
+    // engine-generated — a clean `db:seed` (exactly what CI runs) inserts none — so
+    // raise the baseline here instead of assuming a prior demo:reset ran the engine.
+    // evaluate dedups, so this is safe whether or not the alert already exists.
+    expect([200, 201]).toContain(await status(cookies.geriatra, 'POST', `/residents/${miguelId}/alerts/evaluate`))
     const list = (await inj(cookies.geriatra, 'GET', '/alerts').then((r) => r.json())).data as Array<{ id: string; ruleCode: string; residentId: string; status: string }>
     const target = list.find((a) => a.residentId === miguelId && a.ruleCode === 'HYPOGLYCEMIA_RISK_METFORMIN_LOW_INTAKE')
     expect(target).toBeDefined()
