@@ -60,6 +60,8 @@ jobs:
       - run: npm run typecheck
       - run: npx prisma migrate deploy
       - run: npm run db:seed
+      - name: Raise the demo baseline alerts (conflict engine over every resident)
+        run: npx tsx scripts/demo-evaluate.ts
       - name: Unit tests (pure modules)
         run: npm test
       - name: Route integration tests (RBAC/scoping boundaries)
@@ -91,6 +93,9 @@ jobs:
       - run: npx prisma migrate deploy
         working-directory: server
       - run: npm run db:seed
+        working-directory: server
+      - name: Raise the demo baseline alerts (conflict engine over every resident)
+        run: npx tsx scripts/demo-evaluate.ts
         working-directory: server
       - name: Boot API + Vite in the background
         run: |
