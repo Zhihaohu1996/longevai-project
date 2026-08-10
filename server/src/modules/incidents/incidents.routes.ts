@@ -47,7 +47,11 @@ const PatchBody = z
   })
 
 const ListQuery = PageQuery.extend({
-  status: z.nativeEnum(IncidentStatus).optional(),
+  // 'ALL' exists for clinical history reads: F-01's Bloque 1 counts «Caídas
+  // desde la última visita» and the Tinetti trigger counts falls in the cycle,
+  // and a fall that nursing already RESOLVED still happened. The default stays
+  // open+reviewing because the alert screens want the actionable ones.
+  status: z.union([z.nativeEnum(IncidentStatus), z.literal('ALL')]).optional(),
   severity: z.nativeEnum(IncidentSeverity).optional(),
   residentId: z.string().min(1).max(40).optional(),
 })
@@ -138,7 +142,9 @@ export async function incidentRoutes(app: FastifyInstance): Promise<void> {
       const user = req.user!
 
       const where: Prisma.IncidentWhereInput = { orgId: user.orgId }
-      if (status) where.status = status
+      if (status === 'ALL') {
+        // no status filter: the caller wants history, not a worklist
+      } else if (status) where.status = status
       else where.status = { in: [IncidentStatus.OPEN, IncidentStatus.REVIEWING] }
       if (severity) where.severity = severity
       if (residentId) where.residentId = residentId

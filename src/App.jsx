@@ -28,6 +28,14 @@ const PatientPortal = lazy(() => import('./pages/PatientPortal'))
 const DummyDashboard = lazy(() => import('./pages/DummyDashboard'))
 const ResidentReport = lazy(() => import('./pages/ResidentReport'))
 const ResetPassword = lazy(() => import('./pages/ResetPassword'))
+// Módulo 3 · Etapa 2 — component bench. Renders no resident data and calls no
+// API, so it needs no session; remove once the F-01 form is assembled.
+const CapturePreview = lazy(() => import('./pages/CapturePreview'))
+const FormPreview = lazy(() => import('./pages/FormPreview'))
+import { F01 } from './forms/f01-fisioterapia'
+import { F02 } from './forms/f02-nutricion'
+import { F05 } from './forms/f05-geriatria'
+import { F06 } from './forms/f06-enfermeria'
 const AuditLog = lazy(() => import('./pages/AuditLog'))
 const AdminUsers = lazy(() => import('./pages/AdminUsers'))
 
@@ -91,6 +99,11 @@ export default function App() {
             <Routes>
               <Route path="/login" element={<Login />} />
               <Route path="/reset-password" element={<ResetPassword />} />
+              <Route path="/preview/captura" element={<CapturePreview />} />
+              <Route path="/preview/f-01" element={<FormPreview form={F01} />} />
+              <Route path="/preview/f-02" element={<FormPreview form={F02} />} />
+              <Route path="/preview/f-05" element={<FormPreview form={F05} />} />
+              <Route path="/preview/f-06" element={<FormPreview form={F06} />} />
               <Route path="/hub" element={<ProtectedRoute><DashboardHub /></ProtectedRoute>} />
               <Route path="/dashboard/ceo" element={<ProtectedRoute role="CEO"><CEODashboard /></ProtectedRoute>} />
               <Route path="/dashboard/gerontologist" element={<ProtectedRoute role="GERONTOLOGIST"><GerontologistDashboard /></ProtectedRoute>} />

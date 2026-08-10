@@ -52,6 +52,17 @@ export function useResidents() {
   }
 }
 
+/**
+ * When a vital was taken.
+ *
+ * Both hooks below return the API's RAW rows, and the API calls this field
+ * `measuredAt` — not `takenAt`, which is what three separate readers assumed.
+ * Every consumer goes through here so the name exists in exactly one place;
+ * guessing it cost a silent "0 tomas graficadas en 7 días" that looked like a
+ * resident with no readings.
+ */
+export const fechaDeVital = (v) => v?.measuredAt ?? null
+
 /** Latest reading per vital type for one resident. The vitals list comes back
  *  newest-first, so the first row seen for a type is the latest. */
 export function useLatestVitals(residentId) {
@@ -77,7 +88,11 @@ export function useLatestVitals(residentId) {
 // The types the trend panels chart. Fetched one request per type so the
 // newest-N window never mixes types — a single shared window silently
 // shrinks below 30 days once real recording accumulates.
-const SERIES_TYPES = ['BP_SYSTOLIC', 'BP_DIASTOLIC', 'GLUCOSE', 'SPO2', 'HEART_RATE']
+// TEMPERATURE: F-04's Bloque 1 charts it — without the series its chart could
+// never draw while the latest-value pill implied it could. WEIGHT: F-02's
+// «Curva de peso de 6 meses» needs the series, and the latest-60 window the
+// latest-map uses can evict WEIGHT once other types accumulate.
+const SERIES_TYPES = ['BP_SYSTOLIC', 'BP_DIASTOLIC', 'GLUCOSE', 'SPO2', 'HEART_RATE', 'TEMPERATURE', 'WEIGHT']
 
 /** Full vitals history for one resident, grouped chronologically per type —
  *  the series behind trend charts (BP, glucose). Grouping happens in queryFn

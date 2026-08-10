@@ -15,6 +15,8 @@ import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import AssessmentPanel from '../components/AssessmentPanel'
 import { useAlertNotifications } from '../data/notifications'
+import CapturePanel from '../components/forms/CapturePanel'
+import { F03 } from '../forms/f03-psicologia'
 
 
 /* ================================================================
@@ -416,6 +418,9 @@ export default function PsychologistDashboard() {
             </div>
 
             {/* ── SECTION: RISK STATUS ── */}
+            {/* ── SECTION: REGISTRAR DATOS (Módulo 3 · F-03) ── */}
+            {activeSection === 'captura' && <CapturePanel form={F03} />}
+
             {activeSection === 'risk' && (
                 <div className="space-y-6">
                     {/* Risk traffic light card */}

@@ -18,6 +18,8 @@ import { flags } from '../lib/config'
 import MenuMatrixPanel from '../components/MenuMatrixPanel'
 import ShoppingListPanel from '../components/ShoppingListPanel'
 import { useAlertNotifications } from '../data/notifications'
+import CapturePanel from '../components/forms/CapturePanel'
+import { F02 } from '../forms/f02-nutricion'
 
 /* ================================================================
    PER-RESIDENT DATA
@@ -446,6 +448,8 @@ export default function NutritionistDashboard() {
             </div>
 
             {/* ── SECTION: MENU MATRIX ── */}
+            {activeSection === 'captura' && <CapturePanel form={F02} />}
+
             {menuLive && activeSection === 'menu' && <MenuMatrixPanel />}
             {activeSection === 'menu' && (
                 <SectionCard title={t({ es: 'Matriz de menú semanal', en: 'Weekly Menu Matrix' })} icon={ClipboardList} subtitle={`${selectedResident.name} -- ${t(selectedResident.dietType)}${t({ es: '', en: ' diet' })}`}>

@@ -77,7 +77,16 @@ export async function noteRoutes(app: FastifyInstance): Promise<void> {
         metadata: { residentId, area: body.area }, // never the note body
       })
 
-      return reply.status(201).send({ ...created, authorName: null })
+      // The same DTO shape the LIST returns, author name included. Sending a
+      // hardcoded null here made a note the user had just written come back
+      // unsigned, so it rendered as «Sistema» until the next refetch replaced
+      // it with their own name — the record appeared to change author.
+      const author = await prisma.user.findUnique({
+        where: { id: user.id },
+        select: { fullName: true },
+      })
+
+      return reply.status(201).send({ ...created, authorName: author?.fullName ?? null })
     },
   )
 }

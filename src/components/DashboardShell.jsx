@@ -12,7 +12,7 @@ import {
     Clock, Clipboard, UserCheck, Stethoscope,
     DollarSign, PieChart, Receipt, Calculator,
     Heart, Smile, Camera, Send, Shield,
-    AlertCircle, Info, CheckCircle2, Sparkles
+    AlertCircle, Info, CheckCircle2, Sparkles, ClipboardPen
 } from 'lucide-react'
 import { RoleIcon } from './RoleIcons'
 import { LogoMark } from './Logo'
@@ -61,6 +61,12 @@ function useRoleNav() {
         label: t({ es: 'Geriatra', en: 'Geriatrician' }),
         groups: [
             {
+                // Módulo 3 · F-05, the VGI that governs the other fifteen weeks.
+                label: t({ es: 'Valoración', en: 'Assessment' }), items: [
+                    { id: 'captura', label: t({ es: 'Registrar datos', en: 'Enter data' }), icon: ClipboardPen },
+                ]
+            },
+            {
                 label: t({ es: 'Clínico', en: 'Clinical' }), items: [
                     { id: 'overview', label: t({ es: 'Resumen del Ciclo', en: 'Cycle Overview' }), icon: LayoutDashboard },
                     { id: 'history', label: t({ es: 'Historia Clínica', en: 'Clinical History' }), icon: FileText },
@@ -86,6 +92,12 @@ function useRoleNav() {
         label: t({ es: 'Médico Familiar', en: 'Family Doctor' }),
         groups: [
             {
+                // Módulo 3 · the unified data-entry point, F-04 ronda semanal.
+                label: t({ es: 'Valoración', en: 'Assessment' }), items: [
+                    { id: 'captura', label: t({ es: 'Registrar datos', en: 'Enter data' }), icon: ClipboardPen },
+                ]
+            },
+            {
                 label: t({ es: 'Clínico', en: 'Clinical' }), items: [
                     { id: 'vitals', label: t({ es: 'Signos Vitales', en: 'Vital Signs' }), icon: HeartPulse },
                     { id: 'medications', label: t({ es: 'Registro de Medicamentos', en: 'Medication Log' }), icon: Pill },
@@ -109,6 +121,12 @@ function useRoleNav() {
     psychologist: {
         label: t({ es: 'Psicólogo', en: 'Psychologist' }),
         groups: [
+            {
+                // Módulo 3 · the unified data-entry point, F-03 Psicología.
+                label: t({ es: 'Valoración', en: 'Assessment' }), items: [
+                    { id: 'captura', label: t({ es: 'Registrar datos', en: 'Enter data' }), icon: ClipboardPen },
+                ]
+            },
             {
                 label: t({ es: 'Evaluación', en: 'Assessment' }), items: [
                     { id: 'risk', label: t({ es: 'Estado de Riesgo', en: 'Risk Status' }), icon: ShieldAlert },
@@ -134,6 +152,13 @@ function useRoleNav() {
         label: t({ es: 'Fisioterapeuta', en: 'Physiotherapist' }),
         groups: [
             {
+                // Módulo 3 · the unified data-entry point the 2026-07-31 meeting
+                // asked every specialist dashboard to carry.
+                label: t({ es: 'Valoración', en: 'Assessment' }), items: [
+                    { id: 'captura', label: t({ es: 'Registrar datos', en: 'Enter data' }), icon: ClipboardPen },
+                ]
+            },
+            {
                 label: t({ es: 'Movilidad', en: 'Mobility' }), items: [
                     { id: 'scores', label: t({ es: 'Puntuaciones de Movilidad', en: 'Mobility Scores' }), icon: TrendingUp },
                     { id: 'targets', label: t({ es: 'Metas de Mejora', en: 'Improvement Targets' }), icon: Target },
@@ -156,6 +181,12 @@ function useRoleNav() {
     nutritionist: {
         label: t({ es: 'Nutriólogo', en: 'Nutritionist' }),
         groups: [
+            {
+                // Módulo 3 · F-02, semanas 2, 8 y 14 del ciclo.
+                label: t({ es: 'Valoración', en: 'Assessment' }), items: [
+                    { id: 'captura', label: t({ es: 'Registrar datos', en: 'Enter data' }), icon: ClipboardPen },
+                ]
+            },
             {
                 label: t({ es: 'Nutrición', en: 'Nutrition' }), items: [
                     { id: 'menu', label: t({ es: 'Matriz de Menú', en: 'Menu Matrix' }), icon: Apple },
@@ -203,6 +234,12 @@ function useRoleNav() {
     nursing: {
         label: t({ es: 'Enfermería', en: 'Nursing' }),
         groups: [
+            {
+                // Módulo 3 · F-06, cada turno, todos los días del ciclo.
+                label: t({ es: 'Valoración', en: 'Assessment' }), items: [
+                    { id: 'captura', label: t({ es: 'Registrar datos', en: 'Enter data' }), icon: ClipboardPen },
+                ]
+            },
             {
                 label: t({ es: 'Turno', en: 'Shift' }), items: [
                     { id: 'briefing', label: t({ es: 'Briefing de Turno', en: 'Shift Briefing' }), icon: Clipboard },

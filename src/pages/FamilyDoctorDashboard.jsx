@@ -15,6 +15,8 @@ import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import ResidentDataPanel from '../components/ResidentDataPanel'
 import { useAlertNotifications } from '../data/notifications'
+import CapturePanel from '../components/forms/CapturePanel'
+import { F04 } from '../forms/f04-medico-familiar'
 
 /* ================================================================
    PER-RESIDENT DATA
@@ -341,6 +343,9 @@ export default function FamilyDoctorDashboard() {
             </div>
 
             {/* ── SECTION: VITAL SIGNS ── */}
+            {/* ── SECTION: REGISTRAR DATOS (Módulo 3 · F-04) ── */}
+            {activeSection === 'captura' && <CapturePanel form={F04} />}
+
             {useLive && activeSection === 'vitals' && <ResidentDataPanel show="vitals" />}
             {activeSection === 'vitals' && (
                 <div className="space-y-6">

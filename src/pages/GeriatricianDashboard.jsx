@@ -18,6 +18,8 @@ import OverviewPanel from '../components/OverviewPanel'
 import CareCyclePanel from '../components/CareCyclePanel'
 import QuadrantPanel from '../components/QuadrantPanel'
 import { useAlertNotifications } from '../data/notifications'
+import CapturePanel from '../components/forms/CapturePanel'
+import { F05 } from '../forms/f05-geriatria'
 
 
 
@@ -337,6 +339,8 @@ export default function GeriatricianDashboard() {
             </div>
 
             {/* SECTION: OVERVIEW */}
+            {activeSection === 'captura' && <CapturePanel form={F05} />}
+
             {activeSection === 'overview' && (
                 <div className="space-y-6">
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">

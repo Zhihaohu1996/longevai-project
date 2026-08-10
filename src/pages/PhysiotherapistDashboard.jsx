@@ -16,6 +16,8 @@ import {
 import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import AssessmentPanel from '../components/AssessmentPanel'
+import CapturePanel from '../components/forms/CapturePanel'
+import { F01 } from '../forms/f01-fisioterapia'
 import { useAlertNotifications } from '../data/notifications'
 
 /* ================================================================
@@ -330,6 +332,11 @@ export default function PhysiotherapistDashboard() {
                     </div>
                 </div>
             </div>
+
+            {/* ── SECTION: REGISTRAR DATOS (Módulo 3 · F-01) ── */}
+            {/* The panel picks its own roster from the API: Bloque 1 preloads
+                that resident's real falls, Barthel and medication. */}
+            {activeSection === 'captura' && <CapturePanel form={F01} />}
 
             {/* ── SECTION: MOBILITY SCORES ── */}
             {activeSection === 'scores' && (

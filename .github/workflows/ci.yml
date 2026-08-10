@@ -24,7 +24,7 @@ env:
 
 jobs:
   web:
-    name: Web — lint + build
+    name: Web — lint + test + build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +32,9 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm run lint
+      # The frontend unit suite guarded thresholds and engines locally but was
+      # never wired into CI — a green pipeline said nothing about them.
+      - run: npm test
       - run: npm run build
 
   server:

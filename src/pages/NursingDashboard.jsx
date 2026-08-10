@@ -18,6 +18,8 @@ import {
 import { useLanguage } from '../i18n/LanguageContext'
 import { flags } from '../lib/config'
 import { useResidents, useLatestVitals, useRecordVital } from '../data/nursing'
+import CapturePanel from '../components/forms/CapturePanel'
+import { F06 } from '../forms/f06-enfermeria'
 import { useRecordMealAdherence } from '../data/meals'
 import AlertsPanel from '../components/AlertsPanel'
 import OverviewPanel from '../components/OverviewPanel'
@@ -786,6 +788,8 @@ export default function NursingDashboard() {
             </div>
 
             {/* ── SECTION: SHIFT BRIEFING ── */}
+            {activeSection === 'captura' && <CapturePanel form={F06} />}
+
             {activeSection === 'briefing' && (
                 <div className="space-y-6">
                     {showAlerts && <OverviewPanel />}
